@@ -1,0 +1,172 @@
+{
+ "_sobre": "Áreas do Desafio Genie ArcelorMittal Sistemas (07/12/2026). Nenhuma área tem dados no lake ainda (sem workshop com a Databricks): todas usam o ArcelorMittal em números, a planilha e o SharePoint. Nomes dos schemas são PROPOSTA a confirmar com a ArcelorMittal.",
+ "marca": {
+  "empresa": "ArcelorMittal Sistemas",
+  "agente": {
+   "pt": "ArcelorMittal em números",
+   "en": "ArcelorMittal in numbers",
+   "es": "ArcelorMittal en números"
+  },
+  "fonte": {
+   "pt": "resultados do 3T26, Annual Report 2025, Relatório de Sustentabilidade 2025 e informações públicas da ArcelorMittal Sistemas",
+   "en": "3Q26 results, 2025 Annual Report, 2025 Sustainability Report and public information of ArcelorMittal Sistemas",
+   "es": "resultados del 3T26, Annual Report 2025, Informe de Sostenibilidad 2025 e información pública de ArcelorMittal Sistemas"
+  },
+  "fonte_curta": {
+   "pt": "site e relatórios oficiais",
+   "en": "website and official reports",
+   "es": "sitio e informes oficiales"
+  },
+  "temas_agente": {
+   "pt": "vendas, EBITDA, produção e expedição de aço do segmento Brasil e do grupo, unidades por segmento, segurança, clima, a ArcelorMittal Sistemas e as áreas do desafio",
+   "en": "sales, EBITDA, steel production and shipments of the Brazil segment and the group, units by segment, safety, climate, ArcelorMittal Sistemas and the challenge areas",
+   "es": "ventas, EBITDA, producción y despachos de acero del segmento Brasil y del grupo, unidades por segmento, seguridad, clima, ArcelorMittal Sistemas y las áreas del desafío"
+  },
+  "programa": null,
+  "banca": {
+   "nome": "Raquel Pitella",
+   "titulo": {
+    "pt": "Pitch com a Raquel · treino com IA",
+    "en": "Pitch with Raquel · AI practice",
+    "es": "Pitch con Raquel · práctica con IA"
+   },
+   "descricao": {
+    "pt": "Treino com IA no estilo da CIO da ArcelorMittal Sistemas. A banca questiona a proposta ponto a ponto: prepare-se para as perguntas difíceis.",
+    "en": "AI practice in the style of the CIO of ArcelorMittal Sistemas. The panel challenges the proposal point by point: get ready for tough questions.",
+    "es": "Práctica con IA al estilo de la CIO de ArcelorMittal Sistemas. El panel cuestiona la propuesta punto por punto: prepárate para las preguntas difíciles."
+   },
+   "estilo": "No estilo do Pitch da Raquel Pitella, CIO da ArcelorMittal Sistemas: questione a proposta ponto a ponto, como advogada do diabo, e no feedback pergunte pela dor do negócio, pelo que falta para avançar (recapacitação e recursos) e por como o caso leva à transformação com IA. Seja direta e construtiva.",
+   "abertura": {
+    "pt": "Olá! Este é o treino com IA no estilo do Pitch da Raquel. Você tem cinco minutos e eu não vou interromper. Qual é o caso que você vai apresentar e qual dor ele resolve? Pode começar.",
+    "en": "Hello! This is the AI practice in the style of Raquel's Pitch. You have five minutes and I won't interrupt. Which case will you present and which pain does it solve? Go ahead.",
+    "es": "¡Hola! Esta es la práctica con IA al estilo del Pitch de Raquel. Tienes cinco minutos y no voy a interrumpir. ¿Qué caso vas a presentar y qué dolor resuelve? Puedes empezar."
+   },
+   "encerramento": {
+    "pt": "Tempo encerrado. A banca de IA já está avaliando o seu pitch.",
+    "en": "Time is up. The AI panel is already scoring your pitch.",
+    "es": "Se acabó el tiempo. El panel de IA ya está evaluando tu pitch."
+   },
+   "aviso": {
+    "pt": "Treino com IA no estilo do Pitch da Raquel: quem dá a nota é a banca de IA, não a Raquel, e a voz é sintética.",
+    "en": "AI practice in the style of Raquel's Pitch: the score comes from the AI panel, not from Raquel, and the voice is synthetic.",
+    "es": "Práctica con IA al estilo del Pitch de Raquel: la nota la da el panel de IA, no Raquel, y la voz es sintética."
+   }
+  }
+ },
+ "catalogo_geral": "ams_desafio_genie.ams_geral",
+ "perguntas_gerais": [
+  {
+   "pt": "No ArcelorMittal em números, quais foram as vendas, o EBITDA e a expedição de aço do segmento Brasil no 3T26, comparados com o 3T25?",
+   "en": "In ArcelorMittal in numbers, what were sales, EBITDA and steel shipments of the Brazil segment in 3Q26, compared with 3Q25?",
+   "es": "En ArcelorMittal en números, ¿cuáles fueron las ventas, el EBITDA y los despachos de acero del segmento Brasil en el 3T26, comparados con el 3T25?"
+  },
+  {
+   "pt": "No ArcelorMittal em números, como evoluiu o EBITDA por tonelada do Brasil e do grupo do 3T25 ao 3T26?",
+   "en": "In ArcelorMittal in numbers, how has EBITDA per tonne of Brazil and the group evolved from 3Q25 to 3Q26?",
+   "es": "En ArcelorMittal en números, ¿cómo evolucionó el EBITDA por tonelada de Brasil y del grupo del 3T25 al 3T26?"
+  },
+  {
+   "pt": "No ArcelorMittal em números, quais são as unidades no Brasil por segmento e o que cada uma produz?",
+   "en": "In ArcelorMittal in numbers, what are the units in Brazil by segment and what does each one produce?",
+   "es": "En ArcelorMittal en números, ¿cuáles son las unidades en Brasil por segmento y qué produce cada una?"
+  },
+  {
+   "pt": "No ArcelorMittal em números, o que a ArcelorMittal Sistemas faz e quais empresas do grupo ela atende?",
+   "en": "In ArcelorMittal in numbers, what does ArcelorMittal Sistemas do and which companies of the group does it serve?",
+   "es": "En ArcelorMittal en números, ¿qué hace ArcelorMittal Sistemas y qué empresas del grupo atiende?"
+  },
+  {
+   "pt": "No glossário de áreas da ArcelorMittal Sistemas, o que a minha área faz e que perguntas ela poderá fazer ao Genie?",
+   "en": "In the ArcelorMittal Sistemas area glossary, what does my area do and what questions will it be able to ask Genie?",
+   "es": "En el glosario de áreas de ArcelorMittal Sistemas, ¿qué hace mi área y qué preguntas podrá hacerle a Genie?"
+  }
+ ],
+ "perguntas_agente": [
+  {
+   "pt": "Compare vendas, EBITDA, produção de aço bruto e preço médio do segmento Brasil no 9M26 contra o 9M25 e explique as variações.",
+   "en": "Compare sales, EBITDA, crude steel production and average selling price of the Brazil segment in 9M26 versus 9M25 and explain the changes.",
+   "es": "Compara ventas, EBITDA, producción de acero bruto y precio medio del segmento Brasil en el 9M26 frente al 9M25 y explica las variaciones."
+  },
+  {
+   "pt": "Monte um resumo executivo do 3T26 da ArcelorMittal: resultado do Brasil e do grupo, segurança e destaques de investimento no Brasil.",
+   "en": "Prepare an executive summary of ArcelorMittal's 3Q26: Brazil and group results, safety and investment highlights in Brazil.",
+   "es": "Prepara un resumen ejecutivo del 3T26 de ArcelorMittal: resultado de Brasil y del grupo, seguridad y destacados de inversión en Brasil."
+  },
+  {
+   "pt": "Quais são as metas de segurança e de clima, e onde a ArcelorMittal Brasil está hoje em cada uma?",
+   "en": "What are the safety and climate goals, and where is ArcelorMittal Brazil today on each one?",
+   "es": "¿Cuáles son las metas de seguridad y de clima, y dónde está hoy ArcelorMittal Brasil en cada una?"
+  },
+  {
+   "pt": "Quais perguntas cada área da ArcelorMittal Sistemas poderá fazer ao Genie depois do workshop, e por onde cada uma pode começar hoje?",
+   "en": "Which questions will each ArcelorMittal Sistemas area be able to ask Genie after its workshop, and where can each one start today?",
+   "es": "¿Qué preguntas podrá hacer cada área de ArcelorMittal Sistemas a Genie después del taller, y por dónde puede empezar cada una hoy?"
+  }
+ ],
+ "schema_planilhas_padrao": "ams_desafio_genie.planilhas_outras",
+ "areas": [
+  {
+   "nome": "Service Desk",
+   "workshop": null,
+   "schemas_dados": [],
+   "schema_planilhas": "ams_desafio_genie.planilhas_service_desk",
+   "perguntas": []
+  },
+  {
+   "nome": "Sistemas SAP",
+   "workshop": null,
+   "schemas_dados": [],
+   "schema_planilhas": "ams_desafio_genie.planilhas_sistemas_sap",
+   "perguntas": []
+  },
+  {
+   "nome": "Infraestrutura e Cloud",
+   "workshop": null,
+   "schemas_dados": [],
+   "schema_planilhas": "ams_desafio_genie.planilhas_infraestrutura_e_cloud",
+   "perguntas": []
+  },
+  {
+   "nome": "Segurança da Informação",
+   "workshop": null,
+   "schemas_dados": [],
+   "schema_planilhas": "ams_desafio_genie.planilhas_seguranca_da_informacao",
+   "perguntas": []
+  },
+  {
+   "nome": "Dados e Analytics",
+   "workshop": null,
+   "schemas_dados": [],
+   "schema_planilhas": "ams_desafio_genie.planilhas_dados_e_analytics",
+   "perguntas": []
+  },
+  {
+   "nome": "Desenvolvimento e Projetos",
+   "workshop": null,
+   "schemas_dados": [],
+   "schema_planilhas": "ams_desafio_genie.planilhas_desenvolvimento_e_projetos",
+   "perguntas": []
+  },
+  {
+   "nome": "Governança e Contratos",
+   "workshop": null,
+   "schemas_dados": [],
+   "schema_planilhas": "ams_desafio_genie.planilhas_governanca_e_contratos",
+   "perguntas": []
+  },
+  {
+   "nome": "Financeiro e Controladoria",
+   "workshop": null,
+   "schemas_dados": [],
+   "schema_planilhas": "ams_desafio_genie.planilhas_financeiro_e_controladoria",
+   "perguntas": []
+  },
+  {
+   "nome": "Pessoas e RH",
+   "workshop": null,
+   "schemas_dados": [],
+   "schema_planilhas": "ams_desafio_genie.planilhas_pessoas_e_rh",
+   "perguntas": []
+  }
+ ]
+}

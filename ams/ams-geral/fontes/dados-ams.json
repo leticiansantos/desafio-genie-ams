@@ -1,0 +1,224 @@
+{
+  "empresa": [
+    {
+      "item": "Razão social",
+      "valor": "ArcelorMittal Sistemas S.A., pessoa jurídica de direito privado",
+      "fonte": "Termos de uso da plataforma de acesso seguro AMS (termos-uso.arcelormittal.com.br/ams/acessoseguro/termos_uso_plataforma_acessoseguro_ams.htm, atualização 01/02/2024; acesso 07/12/2026)"
+    },
+    {
+      "item": "CNPJ",
+      "valor": "25.549.361/0001-12",
+      "fonte": "Termos de uso da plataforma de acesso seguro AMS (termos-uso.arcelormittal.com.br/ams, atualização 01/02/2024; acesso 07/12/2026)"
+    },
+    {
+      "item": "Sede",
+      "valor": "Avenida Carandaí, 1115, Funcionários, Belo Horizonte, MG (sede registrada)",
+      "fonte": "Termos de uso da plataforma de acesso seguro AMS (termos-uso.arcelormittal.com.br/ams, atualização 01/02/2024; acesso 07/12/2026)"
+    },
+    {
+      "item": "Natureza da empresa",
+      "valor": "A empresa de tecnologia do Grupo ArcelorMittal. Desenvolve e integra soluções de TI para as unidades da ArcelorMittal no Brasil e no exterior.",
+      "fonte": "Página ArcelorMittal Sistemas, ArcelorMittal Brasil (brasil.arcelormittal.com/arcelormittalsistemas; acesso 07/12/2026)"
+    },
+    {
+      "item": "Ano de fundação",
+      "valor": "1983. Criada em 19/12/1983 como Belgo-Mineira Sistemas (BMS), com divisão dedicada à informática.",
+      "fonte": "eBook 40 Anos da ArcelorMittal Sistemas (brasil.arcelormittal.com/arcelormittalsistemas/pdf/ArcelorMittal Sistemas - eBook 40 Anos PT.pdf, metadados do PDF 27/12/2023; introdução e linha do tempo, p. 4 e 5); página ArcelorMittal Sistemas (acesso 07/12/2026)"
+    },
+    {
+      "item": "Origem e nome",
+      "valor": "Nasceu como Belgo-Mineira Sistemas, no 23º andar da sede da Belgo-Mineira, na Avenida Carandaí, 1115, em Belo Horizonte. Após a formação do Grupo ArcelorMittal, passou a se chamar ArcelorMittal Sistemas e focou nas necessidades do próprio grupo.",
+      "fonte": "eBook 40 Anos da ArcelorMittal Sistemas (metadados do PDF 27/12/2023; linha do tempo, p. 5 e seção De BMS a ArcelorMittal Sistemas, p. 30); página ArcelorMittal Sistemas (acesso 07/12/2026)"
+    },
+    {
+      "item": "Número de pessoas",
+      "valor": "Mais de 500 pessoas (texto oficial: Nosso time é composto mais de 500 pessoas apaixonadas por tecnologia, inovação e agilidade). Sem data específica publicada na página.",
+      "fonte": "Página ArcelorMittal Sistemas (brasil.arcelormittal.com/arcelormittalsistemas; acesso 07/12/2026)"
+    },
+    {
+      "item": "Presença no Brasil",
+      "valor": "Profissionais lotados em São Paulo (SP), Tubarão-Vitória (ES), Sul do Brasil, Belo Horizonte, Contagem e outras cidades de Minas Gerais, entre outras localidades.",
+      "fonte": "eBook 40 Anos da ArcelorMittal Sistemas (metadados do PDF 27/12/2023; seção Ampliando atendimento para a América do Norte, p. 35)"
+    },
+    {
+      "item": "Países e unidades atendidas (lista da página oficial)",
+      "valor": "Argentina, Bélgica, Brasil, Canadá, Costa Rica, Estados Unidos, França, Libéria, Luxemburgo e México (seção Onde Atuamos).",
+      "fonte": "Página ArcelorMittal Sistemas (brasil.arcelormittal.com/arcelormittalsistemas; acesso 07/12/2026)"
+    },
+    {
+      "item": "Expansão internacional",
+      "valor": "A partir de 2009, após a atuação nas Américas do Sul e Central, começou a atender México e EUA, e por último o Canadá, no projeto Proyecto Unidad, com o objetivo de padronizar processos, práticas e ferramentas. O eBook (2023) lista Argentina, Brasil, Canadá, Costa Rica, Estados Unidos, México, Libéria e Luxemburgo.",
+      "fonte": "eBook 40 Anos da ArcelorMittal Sistemas (metadados do PDF 27/12/2023; seção Ampliando atendimento para a América do Norte, p. 35)"
+    },
+    {
+      "item": "Participação no Relatório de Sustentabilidade do Grupo no Brasil",
+      "valor": "A ArcelorMittal Sistemas é responsável por integrar e desenvolver soluções de Tecnologia da Informação (TI) para todas as unidades da ArcelorMittal Brasil e suas subsidiárias em diversos países. Está listada entre as subsidiárias incluídas nas demonstrações financeiras. A sede da ArcelorMittal Brasil em Belo Horizonte inclui o Escritório Central Administrativo, a ArcelorMittal Sistemas e a Fundação ArcelorMittal.",
+      "fonte": "Relatório de Sustentabilidade 2024 da ArcelorMittal Brasil (brasil.arcelormittal.com/assets/pdf/arcelormittal/publications-reports/relatorio-de-sustentabilidade-2024.pdf; acesso 07/12/2026; metadados do PDF 19/08/2025)"
+    },
+    {
+      "item": "Parceiros estratégicos de plataforma (lista publicada)",
+      "valor": "Microsoft, SAP, ServiceNow, Oracle, IBM, Cisco, PSI Metals, Salesforce, Databricks e Darktrace.",
+      "fonte": "Página ArcelorMittal Sistemas (brasil.arcelormittal.com/arcelormittalsistemas; acesso 07/12/2026)"
+    },
+    {
+      "item": "Certificações de qualidade",
+      "valor": "ISO 9001, concedida desde 2001 com avaliações anuais (texto do eBook; a tabela de prêmios indica 2004 e até a atualidade). ISO 27001 mantida, conforme o Relatório de Sustentabilidade 2024.",
+      "fonte": "eBook 40 Anos da ArcelorMittal Sistemas (metadados do PDF 27/12/2023; seção Prêmios, certificações e a ISO 9001, p. 21); Relatório de Sustentabilidade 2024 da ArcelorMittal Brasil (acesso 07/12/2026; metadados do PDF 19/08/2025)"
+    }
+  ],
+  "servicos": [
+    {
+      "servico": "Gestão de Serviços de TI (ITSM)",
+      "descricao": "Gestão de incidentes, capacidade e disponibilidade, ativos, compliance e ciclo de vida.",
+      "fonte": "Página ArcelorMittal Sistemas, seção Nossos Serviços e Competências em TI (brasil.arcelormittal.com/arcelormittalsistemas; acesso 07/12/2026)"
+    },
+    {
+      "servico": "Transformação Ágil",
+      "descricao": "Design de serviços de TI, Kanban, OKR, design thinking e DevSecOps.",
+      "fonte": "Página ArcelorMittal Sistemas (brasil.arcelormittal.com/arcelormittalsistemas; acesso 07/12/2026)"
+    },
+    {
+      "servico": "IA e Hiperautomação",
+      "descricao": "Análise de dados, IA generativa e automação robótica de processos (RPA).",
+      "fonte": "Página ArcelorMittal Sistemas (brasil.arcelormittal.com/arcelormittalsistemas; acesso 07/12/2026)"
+    },
+    {
+      "servico": "Infraestrutura",
+      "descricao": "Servidores, migração e modernização, storage, rede, containers e serverless, e modern workplace.",
+      "fonte": "Página ArcelorMittal Sistemas (brasil.arcelormittal.com/arcelormittalsistemas; acesso 07/12/2026)"
+    },
+    {
+      "servico": "Desenvolvimento de aplicações",
+      "descricao": "Portais, sites, aplicativos móveis, chatbots, relatórios e dashboards, e design de UX.",
+      "fonte": "Página ArcelorMittal Sistemas (brasil.arcelormittal.com/arcelormittalsistemas; acesso 07/12/2026)"
+    },
+    {
+      "servico": "Gestão de plataformas",
+      "descricao": "Bancos de dados, sistemas de mensageria, monitoramento de desempenho, EDI, servidores web, ERP e MES.",
+      "fonte": "Página ArcelorMittal Sistemas (brasil.arcelormittal.com/arcelormittalsistemas; acesso 07/12/2026)"
+    },
+    {
+      "servico": "Cibersegurança",
+      "descricao": "Detecção e resposta, gestão de identidade e acesso, proteção de dados, e gestão de ameaças e vulnerabilidades.",
+      "fonte": "Página ArcelorMittal Sistemas (brasil.arcelormittal.com/arcelormittalsistemas; acesso 07/12/2026)"
+    },
+    {
+      "servico": "Áreas de negócio atendidas",
+      "descricao": "Indústria, finanças, RH, comercial, supply chain, jurídico, logística e comunicação.",
+      "fonte": "Página ArcelorMittal Sistemas (brasil.arcelormittal.com/arcelormittalsistemas; acesso 07/12/2026)"
+    },
+    {
+      "servico": "Implantação de SAP",
+      "descricao": "Implantação de SAP nas empresas da Companhia Belgo-Mineira a partir de 1996 e 1997, com experiência levada à Acindar (Argentina). Em 1997, parceria com a IBM para ampliar implantações SAP em clientes brasileiros.",
+      "fonte": "eBook 40 Anos da ArcelorMittal Sistemas (metadados do PDF 27/12/2023; seções Implementação e Parceria IBM, p. 24 a 26)"
+    },
+    {
+      "servico": "Plataforma ServiceNow",
+      "descricao": "Migração, em 2018, da plataforma HP Service Manager para o ServiceNow, para gestão de serviços de TI baseada em ITIL.",
+      "fonte": "eBook 40 Anos da ArcelorMittal Sistemas (metadados do PDF 27/12/2023; seção ServiceNow, p. 37 e 38)"
+    },
+    {
+      "servico": "Desenvolvimento com low code e no code",
+      "descricao": "Websites em SharePoint, aplicativos em Microsoft Power Apps, dashboards para estratégia baseada em dados e RPAs.",
+      "fonte": "eBook 40 Anos da ArcelorMittal Sistemas (metadados do PDF 27/12/2023; seção Steela e a inovação, p. 53)"
+    }
+  ],
+  "destaques": [
+    {
+      "periodo": "1983",
+      "tema": "Fundação",
+      "descricao": "Criação da Belgo-Mineira Sistemas (BMS) em 19/12/1983, em Belo Horizonte, como divisão de informática da Companhia Belgo-Mineira.",
+      "fonte": "eBook 40 Anos da ArcelorMittal Sistemas (metadados do PDF 27/12/2023; p. 4 e 5)"
+    },
+    {
+      "periodo": "1991",
+      "tema": "Prêmio Assespro",
+      "descricao": "A BMS recebeu da Assespro o prêmio de melhor empresa brasileira de prestação de serviços de digitação.",
+      "fonte": "eBook 40 Anos da ArcelorMittal Sistemas (metadados do PDF 27/12/2023; seção Prêmios, certificações e a ISO 9001, p. 21)"
+    },
+    {
+      "periodo": "1996 a 1997",
+      "tema": "Implantação de SAP",
+      "descricao": "Parceria com a SAP e implantação do software de gestão integrada em empresas da Companhia Belgo-Mineira, com a BMS como referência na implantação do programa.",
+      "fonte": "eBook 40 Anos da ArcelorMittal Sistemas (metadados do PDF 27/12/2023; seção Implementação, p. 24 e 25)"
+    },
+    {
+      "periodo": "1997",
+      "tema": "Parceria com a IBM",
+      "descricao": "A BMS firmou parceria com a IBM para intensificar a implantação do SAP em clientes brasileiros e criar a Fábrica de Softwares, aberta em 1998.",
+      "fonte": "eBook 40 Anos da ArcelorMittal Sistemas (metadados do PDF 27/12/2023; seção Parceria IBM, p. 26)"
+    },
+    {
+      "periodo": "2000",
+      "tema": "Prêmio SAP Excellence",
+      "descricao": "Recebimento do SAP Award Excellence, conforme tabela de prêmios e certificações.",
+      "fonte": "eBook 40 Anos da ArcelorMittal Sistemas (metadados do PDF 27/12/2023; tabela de prêmios, p. 21)"
+    },
+    {
+      "periodo": "2001 a atualidade",
+      "tema": "ISO 9001",
+      "descricao": "Certificação ISO 9001 concedida desde 2001, com avaliações anuais. A tabela de prêmios indica o ano 2004 para a certificação, o que diverge do texto.",
+      "fonte": "eBook 40 Anos da ArcelorMittal Sistemas (metadados do PDF 27/12/2023; seção Prêmios, certificações e a ISO 9001, p. 21)"
+    },
+    {
+      "periodo": "2002",
+      "tema": "Certificação PMP",
+      "descricao": "Certificação PMP (Project Management Professional) do Project Management Institute, conforme a tabela de prêmios e certificações.",
+      "fonte": "eBook 40 Anos da ArcelorMittal Sistemas (metadados do PDF 27/12/2023; tabela de prêmios, p. 21)"
+    },
+    {
+      "periodo": "2009 em diante",
+      "tema": "Expansão para América do Norte",
+      "descricao": "A partir de 2009, expansão para o México e os EUA e, por último, o Canadá, no projeto Proyecto Unidad, com duração de cerca de um ano.",
+      "fonte": "eBook 40 Anos da ArcelorMittal Sistemas (metadados do PDF 27/12/2023; seção Ampliando atendimento para a América do Norte, p. 35)"
+    },
+    {
+      "periodo": "2011",
+      "tema": "Programa de inovação Insight",
+      "descricao": "Criação do programa Insight, canal para sugestões de inovações em serviços e operações feitas pelos próprios profissionais.",
+      "fonte": "eBook 40 Anos da ArcelorMittal Sistemas (metadados do PDF 27/12/2023; seção Insight e inovação, p. 39)"
+    },
+    {
+      "periodo": "2018",
+      "tema": "Migração para ServiceNow",
+      "descricao": "Migração da plataforma HP Service Manager para o ServiceNow, em base de nuvem e alinhada ao ITIL.",
+      "fonte": "eBook 40 Anos da ArcelorMittal Sistemas (metadados do PDF 27/12/2023; seção ServiceNow, p. 37 e 38)"
+    },
+    {
+      "periodo": "2020",
+      "tema": "Comunidade AgileMinds",
+      "descricao": "Em setembro de 2020, os gestores selecionaram 6 funcionários para iniciar a comunidade AgileMinds, que depois passou a ter podcast próprio, lançado em 2021.",
+      "fonte": "eBook 40 Anos da ArcelorMittal Sistemas (metadados do PDF 27/12/2023; seção A comunidade AgileMinds, p. 48 e 50)"
+    },
+    {
+      "periodo": "2021",
+      "tema": "Chatbot Steela",
+      "descricao": "Criação do chatbot Steela para auxiliar os usuários de TI, depois evoluído com inteligência artificial e automações.",
+      "fonte": "eBook 40 Anos da ArcelorMittal Sistemas (metadados do PDF 27/12/2023; seção Steela e a inovação, p. 52)"
+    },
+    {
+      "periodo": "2021 e 2023",
+      "tema": "Renovação do SAP CCOE",
+      "descricao": "Renovação do SAP CCOE (Customer Center of Expertise), conforme a tabela de prêmios e certificações. A tabela também registra o SAP CCOE em 2013.",
+      "fonte": "eBook 40 Anos da ArcelorMittal Sistemas (metadados do PDF 27/12/2023; tabela de prêmios, p. 21)"
+    },
+    {
+      "periodo": "2023",
+      "tema": "Experiência do usuário de TI",
+      "descricao": "Criação da primeira célula de Experiência do Usuário, para os canais de atendimento da ArcelorMittal Sistemas: chatbot Steela, Service Desk e Portal I AM Smart.",
+      "fonte": "eBook 40 Anos da ArcelorMittal Sistemas (metadados do PDF 27/12/2023; seção Steela e a inovação, p. 53)"
+    },
+    {
+      "periodo": "2023",
+      "tema": "Serviços de infraestrutura (AIIOP)",
+      "descricao": "O AIIOP reunia 32 serviços, dos quais 20 com participação da ArcelorMittal Sistemas e 10 sob responsabilidade de execução e evolução da empresa, com mais 2 previstos para 2024. A taxa de aprovação pelos CIOs era de 100%.",
+      "fonte": "eBook 40 Anos da ArcelorMittal Sistemas (metadados do PDF 27/12/2023; seção sobre AIIOP, p. 43)"
+    },
+    {
+      "periodo": "2024",
+      "tema": "Steela com IA generativa e cibersegurança",
+      "descricao": "A ArcelorMittal Sistemas impulsionou a inovação e a sustentabilidade da ArcelorMittal Brasil com a nova versão do chatbot Steela, com IA generativa, que oferece suporte além da área de TI. A empresa também reforçou a cibersegurança e manteve as certificações ISO 27001 e ISO 9001.",
+      "fonte": "Relatório de Sustentabilidade 2024 da ArcelorMittal Brasil (brasil.arcelormittal.com/assets/pdf/arcelormittal/publications-reports/relatorio-de-sustentabilidade-2024.pdf; acesso 07/12/2026; metadados do PDF 19/08/2025; seção Inovação tecnológica)"
+    }
+  ]
+}

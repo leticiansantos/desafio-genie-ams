@@ -1,0 +1,173 @@
+{
+  "empresa": "ArcelorMittal Sistemas",
+  "empresa_curta": "AMS",
+  "embaixadores": [
+    "Vinicius Piantoni",
+    "Raphael Silva"
+  ],
+  "canal_teams": "Genie AMS",
+  "seed": 2027,
+  "areas": [
+    {
+      "area": "Service Desk",
+      "meta": 30,
+      "perguntas": []
+    },
+    {
+      "area": "Sistemas SAP",
+      "meta": 30,
+      "perguntas": []
+    },
+    {
+      "area": "Infraestrutura e Cloud",
+      "meta": 30,
+      "perguntas": []
+    },
+    {
+      "area": "Segurança da Informação",
+      "meta": 30,
+      "perguntas": []
+    },
+    {
+      "area": "Dados e Analytics",
+      "meta": 30,
+      "perguntas": []
+    },
+    {
+      "area": "Desenvolvimento e Projetos",
+      "meta": 30,
+      "perguntas": []
+    },
+    {
+      "area": "Governança e Contratos",
+      "meta": 30,
+      "perguntas": []
+    },
+    {
+      "area": "Financeiro e Controladoria",
+      "meta": 30,
+      "perguntas": []
+    },
+    {
+      "area": "Pessoas e RH",
+      "meta": 30,
+      "perguntas": []
+    }
+  ],
+  "usina": {
+    "linhas": [
+      {
+        "linha": "Laminação a Quente",
+        "produto": "Bobina a quente",
+        "ton_dia": 9800,
+        "rend": 96.8
+      },
+      {
+        "linha": "Decapagem",
+        "produto": "Bobina decapada",
+        "ton_dia": 4100,
+        "rend": 97.6
+      },
+      {
+        "linha": "Laminação a Frio",
+        "produto": "Bobina a frio",
+        "ton_dia": 3900,
+        "rend": 95.9
+      },
+      {
+        "linha": "Galvanização",
+        "produto": "Bobina galvanizada",
+        "ton_dia": 2300,
+        "rend": 94.7
+      },
+      {
+        "linha": "Recozimento Contínuo",
+        "produto": "Bobina recozida",
+        "ton_dia": 1900,
+        "rend": 95.3
+      }
+    ],
+    "desvios": [
+      "Espessura fora de tolerância",
+      "Risco superficial",
+      "Ondulação",
+      "Oxidação",
+      "Dimensional de borda"
+    ],
+    "areas_seguranca": [
+      "Laminação",
+      "Pátio de bobinas",
+      "Expedição",
+      "Manutenção",
+      "Utilidades"
+    ],
+    "tipos_seguranca": [
+      "Quase acidente",
+      "Condição insegura",
+      "Ato inseguro",
+      "Primeiros socorros"
+    ],
+    "clientes": [
+      {
+        "cliente": "Montadora Alfa",
+        "segmento": "Automotivo"
+      },
+      {
+        "cliente": "Montadora Beta",
+        "segmento": "Automotivo"
+      },
+      {
+        "cliente": "Linha Branca Gama",
+        "segmento": "Linha branca"
+      },
+      {
+        "cliente": "Construtora Delta",
+        "segmento": "Construção civil"
+      },
+      {
+        "cliente": "Distribuidora Épsilon",
+        "segmento": "Distribuição"
+      },
+      {
+        "cliente": "Embalagens Zeta",
+        "segmento": "Embalagens"
+      },
+      {
+        "cliente": "Máquinas Eta",
+        "segmento": "Máquinas e equipamentos"
+      }
+    ],
+    "inicio": "2026-09-01",
+    "fim": "2026-11-30"
+  },
+  "exemplo_pitch": "No Service Desk, consolidar os incidentes recorrentes por sistema levava 1 dia por semana do analista. Com o Genie One, ele pergunta \"quais sistemas tiveram mais chamados reabertos nesta semana e qual a causa principal?\" e recebe a resposta em 1 minuto. Isso economizou 6 horas por semana. O próximo passo é levar o mesmo Genie para a Infraestrutura e Cloud.",
+  "meta": 200,
+  "operacao": {
+    "rotulo": "área de TI",
+    "linha_exemplo": "Service Desk",
+    "pergunta_exemplo": "Quais sistemas tiveram mais chamados reabertos nesta semana?",
+    "ilustracao": "com mais chamados reabertos"
+  },
+  "boas_perguntas": [
+    {
+      "ruim": "Como estão os chamados?",
+      "bom": "Quais 5 sistemas somaram mais chamados abertos no Service Desk em novembro, e qual a causa principal de cada um?",
+      "porque": "Um ranking curto, um período e a causa levam direto à ação da equipe."
+    },
+    {
+      "ruim": "E a disponibilidade?",
+      "bom": "Qual a disponibilidade de cada sistema SAP nos últimos 3 meses, e quais ficaram abaixo de 99%?",
+      "porque": "Tem métrica, período e um limite: a resposta já mostra onde agir primeiro."
+    },
+    {
+      "ruim": "Teve incidente de segurança?",
+      "bom": "Quantos alertas de acesso indevido foram registrados por sistema em novembro, comparado com outubro?",
+      "porque": "Pede o recorte e a comparação: mostra onde o controle precisa de reforço."
+    }
+  ],
+  "faq_dados_reais": {
+    "pt": "Sim. O ArcelorMittal em números usa dados públicos e oficiais da ArcelorMittal, com a fonte em cada resposta. Os dados das áreas entram depois dos workshops.",
+    "en": "Yes. ArcelorMittal in numbers uses public and official ArcelorMittal data, with the source in each answer. The areas' data come in after the workshops.",
+    "es": "Sí. ArcelorMittal en números usa datos públicos y oficiales de ArcelorMittal, con la fuente en cada respuesta. Los datos de las áreas entran después de los talleres."
+  }
+}

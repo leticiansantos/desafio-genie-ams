@@ -1,0 +1,54 @@
+{
+ "No Service Desk, consolidar os incidentes recorrentes por sistema levava 1 dia por semana do analista. Com o Genie One, ele pergunta \"quais sistemas tiveram mais chamados reabertos nesta semana e qual a causa principal?\" e recebe a resposta em 1 minuto. Isso economizou 6 horas por semana. O próximo passo é levar o mesmo Genie para a Infraestrutura e Cloud.": {
+  "en": "In IT Service Desk, consolidating recurring tickets by system took 1 day of the analyst per week. With Genie One, the analyst asks \"which systems had the most reopened tickets this week and what is the main cause?\" and gets the answer in 1 minute. That saved 6 hours per week. The next step is to take the same Genie to Infrastructure and Cloud.",
+  "es": "En Service Desk de TI, consolidar los incidentes recurrentes por sistema tomaba 1 día por semana del analista. Con Genie One, el analista pregunta \"¿qué sistemas tuvieron más tickets reabiertos esta semana y cuál es la causa principal?\" y recibe la respuesta en 1 minuto. Eso ahorró 6 horas por semana. El próximo paso es llevar el mismo Genie a Infraestructura y Cloud."
+ },
+ "Como estão os chamados?": {
+  "en": "How are the tickets?",
+  "es": "¿Cómo están los tickets?"
+ },
+ "Quais 5 sistemas somaram mais chamados abertos no Service Desk em novembro, e qual a causa principal de cada um?": {
+  "en": "Which 5 systems added the most open tickets in the Service Desk in November, and what was the main cause of each?",
+  "es": "¿Qué 5 sistemas sumaron más tickets abiertos en el Service Desk en noviembre, y cuál fue la causa principal de cada uno?"
+ },
+ "Um ranking curto, um período e a causa levam direto à ação da equipe.": {
+  "en": "A short ranking, a period and the cause lead straight to team action.",
+  "es": "Un ranking corto, un período y la causa llevan directo a la acción del equipo."
+ },
+ "E a disponibilidade?": {
+  "en": "What about availability?",
+  "es": "¿Y la disponibilidad?"
+ },
+ "Qual a disponibilidade de cada sistema SAP nos últimos 3 meses, e quais ficaram abaixo de 99%?": {
+  "en": "What was the availability of each SAP system over the last 3 months, and which ones were below 99%?",
+  "es": "¿Cuál fue la disponibilidad de cada sistema SAP en los últimos 3 meses, y cuáles quedaron por debajo del 99%?"
+ },
+ "Tem métrica, período e um limite: a resposta já mostra onde agir primeiro.": {
+  "en": "It has a metric, a period and a limit: the answer already shows where to act first.",
+  "es": "Tiene métrica, período y un límite: la respuesta ya muestra dónde actuar primero."
+ },
+ "Teve incidente de segurança?": {
+  "en": "Was there a security incident?",
+  "es": "¿Hubo incidente de seguridad?"
+ },
+ "Quantos alertas de acesso indevido foram registrados por sistema em novembro, comparado com outubro?": {
+  "en": "How many unauthorized access alerts were recorded by system in November, compared with October?",
+  "es": "¿Cuántas alertas de acceso indebido se registraron por sistema en noviembre, comparado con octubre?"
+ },
+ "Pede o recorte e a comparação: mostra onde o controle precisa de reforço.": {
+  "en": "It asks for the breakdown and the comparison: it shows where the control needs reinforcement.",
+  "es": "Pide el desglose y la comparación: muestra dónde el control necesita refuerzo."
+ },
+ "área de TI": {
+  "en": "IT area",
+  "es": "área de TI"
+ },
+ "Quais sistemas tiveram mais chamados reabertos nesta semana?": {
+  "en": "Which systems had the most reopened tickets this week?",
+  "es": "¿Qué sistemas tuvieron más tickets reabiertos esta semana?"
+ },
+ "com mais chamados reabertos": {
+  "en": "with the most reopened tickets",
+  "es": "con más tickets reabiertos"
+ }
+}
