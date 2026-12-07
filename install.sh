@@ -103,6 +103,8 @@ copiar_cfg "${PROGRAMA_IMAGEM:-}" programa.png
 copiar_cfg "${PREMIO_CAMISETA:-}" premio-camiseta.jpg
 # Picture of the company panel of the pitch (optional; the panel block of the areas file names it): shown in place of the default icon.
 copiar_cfg "${BANCA_AVATAR:-}" banca-avatar.jpg
+# Business unit logo, shown beside the program logo (optional; the areas file names the unit in marca.unidade).
+copiar_cfg "${MARCA_LOGO_UNIDADE:-}" marca-unidade.png
 # "Seus casos" (only with CHAT_DADOS=1): the company's workshop case catalog stays outside the repository and comes from CASOS_JSON.
 if [ -n "${CASOS_JSON:-}" ]; then
   case "$CASOS_JSON" in /*) CASOS_ARQ="$CASOS_JSON" ;; *) CASOS_ARQ="$ROOT/$CASOS_JSON" ;; esac

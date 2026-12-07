@@ -51,7 +51,7 @@ As datas mudam sem publicar o app de novo: Embaixadores → Calendário.
 - **Salas de Genie (somente leitura):** inventário das salas que o embaixador vê, com uso de 30 e 90 dias e sugestão do que revisar ou arquivar.
 - **Pedido de workshop:** horas por semana hoje e meta de horas.
 
-Detalhes e variáveis de instalação: docs/05 e docs/01. Limites da plataforma e modelos: docs/04.
+Logos: o logo do programa aparece no cabeçalho e o da unidade (`MARCA_LOGO_UNIDADE`, ArcelorMittal Sistemas) no início, no Sobre e na banca do pitch. Detalhes e variáveis de instalação: docs/05 e docs/01. Limites da plataforma e modelos: docs/04.
 
 ## Pacote para o cliente
 

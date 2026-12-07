@@ -185,8 +185,14 @@ function Topo({ titulo, descricao, mostrarNumeros, feitos = 0, inscrito = false 
   return (
     <Card className="overflow-hidden py-0 gap-0 border-[var(--brand)]/30">
       <CardContent className="px-5 py-6 md:px-8 md:py-7 bg-gradient-to-br from-[var(--brand-soft)] via-card to-card">
-        <div className="eyebrow text-[var(--brand)]">{t('jornada.eyebrow')}</div>
-        <h1 className="mt-1 font-display text-2xl md:text-3xl leading-tight">{titulo}</h1>
+        {/* Unit logo (e.g. ArcelorMittal Sistemas) beside the title: the header keeps the company logo. */}
+        <div className="flex items-start justify-between gap-4">
+          <div className="min-w-0">
+            <div className="eyebrow text-[var(--brand)]">{t('jornada.eyebrow')}</div>
+            <h1 className="mt-1 font-display text-2xl md:text-3xl leading-tight">{titulo}</h1>
+          </div>
+          {me?.logoUnidade && <img src={me.logoUnidade} alt={me.unidadeNome ?? ''} className="h-12 sm:h-16 lg:h-20 w-auto shrink-0 object-contain" />}
+        </div>
         {mostrarNumeros && linha && <p className="mt-2 text-sm font-medium text-foreground">{linha}{e === 'fase2' && !inscrito && <> <Link to={'/pitch' + hojeParam()} className="text-[var(--brand)] hover:underline">{t('jornada.topo.inscrever')}</Link></>}</p>}
         <p className="mt-1.5 max-w-3xl text-sm text-muted-foreground leading-relaxed">{descricao}</p>
         {mostrarNumeros && tiles && <div className="mt-5 grid grid-cols-2 gap-3 md:grid-cols-4">{tiles.map((x, i) => <div key={i} className={x === premios ? 'col-span-2 grid md:col-span-1' : 'grid'}>{x}</div>)}</div>}

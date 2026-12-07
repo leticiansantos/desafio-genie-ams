@@ -367,6 +367,7 @@ export function PitchPage() {
                 {bancaFoto ? <img src={bancaFoto} alt="" className="size-10 shrink-0 rounded-full object-cover" /> : <span className="inline-flex size-10 items-center justify-center rounded-full bg-[var(--brand-soft)]"><img src="/brand/genie.svg" alt="" className="size-6" /></span>}
                 <div className="min-w-0"><div className="font-medium flex items-center gap-2">{bancaNome} <span className="rounded-full bg-[var(--brand-soft)] px-2 py-0.5 text-[10px] font-semibold tracking-wider text-[var(--brand)]">{t('pitch.critica')}</span></div>
                   <div className="text-xs text-muted-foreground">{bancaDesc}</div></div>
+                {me?.logoUnidade && <img src={me.logoUnidade} alt={me.unidadeNome ?? ''} className="ml-auto h-7 w-auto shrink-0 object-contain" />}
               </div>
             </div>
             <div className="flex items-center gap-2 text-sm"><Timer className="size-4" /><span className="font-semibold">{t('pitch.encerraApos')}</span> {t('pitch.minutos', { min: cfg.duracaoMax / 60 })}</div>

@@ -54,6 +54,7 @@ function SobreMissoes() {
         <div className="absolute inset-y-0 right-0 w-1/2 bg-gradient-to-l from-[var(--cliente-soft)] to-transparent" aria-hidden />
         <div className="relative p-6 sm:p-8 grid gap-6 lg:grid-cols-[1.4fr_1fr] lg:items-center">
           <div>
+            {me.logoUnidade && <img src={me.logoUnidade} alt={me.unidadeNome ?? ''} className="h-12 sm:h-16 w-auto object-contain mb-4" />}
             <div className="eyebrow" style={{ color: 'var(--cliente)' }}>{t('sobre.eyebrow', { company: d.empresaCurta })}</div>
             <h1 className="font-display text-[1.9rem] sm:text-[2.2rem] leading-tight mt-2">{t('sobre.titulo')}</h1>
             <p className="mt-3 text-base leading-relaxed text-muted-foreground max-w-2xl">{d.objetivo}</p>

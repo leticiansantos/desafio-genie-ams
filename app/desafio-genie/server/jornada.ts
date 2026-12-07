@@ -22,6 +22,8 @@ const AreaSchema = z.object({
 /** Company words used by every text of the journey ({{empresa}}, {{agente}}...) and an optional company program section. */
 const MarcaTextosSchema = z.object({
   empresa: z.string(), agente: TextoSchema, fonte: TextoSchema, fonte_curta: TextoSchema, temas_agente: TextoSchema,
+  /** Name of the business unit whose logo comes with the install (config/marca-unidade.png, from MARCA_LOGO_UNIDADE). */
+  unidade: z.string().optional(),
   programa: z.object({
     nome: z.string(), resumo: TextoSchema, chamada: TextoSchema, link: z.string().nullable().default(null), fonte: TextoSchema.optional(),
     /** true: the program image is a logo (shown small, beside the name); false: a picture or flyer (shown beside the text). */
@@ -67,6 +69,13 @@ export const bancaDaInstalacao = (): Banca | undefined => AREAS?.marca?.banca;
 export function bancaVista(b: Banca | undefined, l: Idioma) {
   return b ? { nome: b.nome, titulo: em(b.titulo, l), descricao: em(b.descricao, l), aviso: em(b.aviso, l) } : null;
 }
+
+/** Whether this install has the business unit logo (config/marca-unidade.png, copied from MARCA_LOGO_UNIDADE). */
+export const temLogoUnidade = () => existsSync(join(process.cwd(), 'config', 'marca-unidade.png'));
+/** URL of the unit logo with a version (file time), so a new logo is never hidden by the browser cache. */
+export const urlLogoUnidade = () => (temLogoUnidade() ? `/api/jornada/marca-unidade.png?v=${Math.round(statSync(join(process.cwd(), 'config', 'marca-unidade.png')).mtimeMs)}` : null);
+/** Name of the business unit of this install (areas file, marca.unidade), or null. */
+export const unidadeDaInstalacao = (): string | null => AREAS?.marca?.unidade ?? null;
 
 export function marcaDaInstalacao(): { logo: string | null; cor: string | null } {
   const svg = join(process.cwd(), 'config', 'marca-logo.svg'); const png = join(process.cwd(), 'config', 'marca-logo.png');
@@ -363,6 +372,12 @@ export function rotasJornada(app: Application, { q, S, userOf, hoje, isEmbaixado
   });
   app.get('/api/jornada/camiseta.jpg', (_req, res) => {
     const f = join(process.cwd(), 'config', 'premio-camiseta.jpg');
+    if (!existsSync(f)) { res.status(404).end(); return; }
+    res.setHeader('Cache-Control', 'private, max-age=31536000, immutable'); res.sendFile(f);
+  });
+  // The business unit logo of this install (config/marca-unidade.png, from MARCA_LOGO_UNIDADE): shown beside the program logo.
+  app.get('/api/jornada/marca-unidade.png', (_req, res) => {
+    const f = join(process.cwd(), 'config', 'marca-unidade.png');
     if (!existsSync(f)) { res.status(404).end(); return; }
     res.setHeader('Cache-Control', 'private, max-age=31536000, immutable'); res.sendFile(f);
   });

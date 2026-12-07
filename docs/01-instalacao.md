@@ -58,6 +58,8 @@ O instalador, nesta ordem: cria o schema do programa e usa o agente "ArcelorMitt
 Se `MODEL_STT_TIPO=whisper` e o endpoint definido em `MODEL_STT` não existir, o instalador para e pede que você crie o endpoint antes (docs/04). 
 Para só republicar o app depois de uma mudança: `./deploy.sh install/ams.env`.
 
+Variáveis de marca e logos (no `ams.env`, já estão no exemplo): `MARCA_LOGO=ams/marca.png` (logo do programa, no cabeçalho), `MARCA_LOGO_UNIDADE=ams/marca-unidade.png` (logo da ArcelorMittal Sistemas, no início, no Sobre e na banca do pitch; o nome vem de `marca.unidade` em `ams/areas.json`), `PREMIO_CAMISETA` e `BANCA_AVATAR`.
+
 Variáveis de custo e uso consciente (no `ams.env`, já estão no exemplo): `CUSTO_VISIVEL=1` (custo de cada pergunta visível a todos), `MOEDA_PADRAO=BRL` (reais, com o câmbio de Personalização) e `LIMITE_PERGUNTAS_DIA=30` (limite de perguntas por pessoa e dia; embaixadores não têm limite). Os três valem como padrão até os embaixadores salvarem a sua escolha em Personalização.
 
 A view `sys_genie_audit` tem a coluna `genie_space_id` (aba Salas de Genie). Depois de atualizar uma instalação anterior, rode `./install.sh install/ams.env` de novo (é seguro repetir); sem a coluna, a aba mostra o aviso de como corrigir.

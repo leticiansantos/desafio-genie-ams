@@ -4,7 +4,7 @@ import { iniciais } from '../lib/pessoa';
 import { useIdioma } from '../i18n';
 
 /** Page title block: eyebrow, headline, description and actions (same as Process Discovery). */
-export function PageHeader({ eyebrow, title, description, actions }: { eyebrow?: string; title: string; description?: ReactNode; actions?: ReactNode }) {
+export function PageHeader({ eyebrow, title, description, actions, aside }: { eyebrow?: string; title: string; description?: ReactNode; actions?: ReactNode; aside?: ReactNode }) {
   return (
     <div className="flex flex-wrap items-end justify-between gap-4 mb-6">
       <div className="min-w-0">
@@ -12,7 +12,7 @@ export function PageHeader({ eyebrow, title, description, actions }: { eyebrow?:
         <h1 className="font-display text-[1.75rem] leading-tight text-foreground">{title}</h1>
         {description && <p className="text-sm text-muted-foreground mt-1 max-w-2xl">{description}</p>}
       </div>
-      {actions && <div className="flex flex-wrap items-center gap-2">{actions}</div>}
+      {(aside || actions) && <div className="flex flex-wrap items-center gap-2">{aside}{actions}</div>}
     </div>
   );
 }

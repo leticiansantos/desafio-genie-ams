@@ -13,6 +13,8 @@ T = lambda pt, en, es: {"pt": pt, "en": en, "es": es}
 
 MARCA = {
     "empresa": "ArcelorMittal Sistemas",
+    # Business unit whose logo is shown beside the program logo (MARCA_LOGO_UNIDADE, ams/marca-unidade.png).
+    "unidade": "ArcelorMittal Sistemas",
     "agente": T("ArcelorMittal em números", "ArcelorMittal in numbers", "ArcelorMittal en números"),
     "fonte": T("resultados do 3T26, Annual Report 2025, Relatório de Sustentabilidade 2025 e informações públicas da ArcelorMittal Sistemas",
                "3Q26 results, 2025 Annual Report, 2025 Sustainability Report and public information of ArcelorMittal Sistemas",
