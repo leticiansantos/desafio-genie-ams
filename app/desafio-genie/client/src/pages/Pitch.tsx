@@ -368,7 +368,13 @@ export function PitchPage() {
         </div>
       )}
 
-      {me?.jornada === 'dados' && insc.carregado && !emCurso && (semInscricao || editarInsc ? (
+      {me?.jornada === 'dados' && !me.participante?.registrado && !emCurso && (
+        <Alert className="border-[var(--warn)] bg-[var(--warn-bg)]"><AlertDescription className="flex flex-wrap items-center gap-2">
+          <span className="font-medium text-foreground">{t('jornada.pitchInsc.semCadastro')}</span>
+          <Button size="sm" asChild><Link to={'/' + hojeParam()}>{t('jornada.pitchInsc.irCadastro')}</Link></Button>
+        </AlertDescription></Alert>
+      )}
+      {me?.jornada === 'dados' && Boolean(me.participante?.registrado) && insc.carregado && !emCurso && (semInscricao || editarInsc ? (
         <Card className="py-0 gap-0 border-[var(--brand)]"><CardContent className="px-5 py-4 space-y-1">
           <div className="font-medium">{t('jornada.pitchInsc.titulo')}</div>
           <p className="text-sm text-muted-foreground">{t('jornada.pitchInsc.texto')}</p>
