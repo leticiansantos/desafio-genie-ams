@@ -71,6 +71,9 @@ export function tokenDe(req: Request): string {
   return t;
 }
 
+/** Current month (YYYY-MM) in Brasília time (UTC-3), like hoje() in missoes.ts: after 21h on the last day it is still that month. */
+export const mesBrasilia = (agora = Date.now()) => new Date(agora - 3 * 3600 * 1000).toISOString().slice(0, 7);
+
 // ---------- MCP (JSON-RPC over HTTP; the answer may come as JSON or as server-sent events) ----------
 let seq = 0;
 const sessoes = new Map<string, string>();
@@ -207,8 +210,8 @@ export function rotasDados(app: Application, { q, S, userOf, idiomaDe, isEmbaixa
 
   // Graph of what the person's answers used in the month (only metadata stored by this app).
   app.get('/api/dados/ontologia', rota(async (req, res) => {
-    const mes = typeof req.query.mes === 'string' && /^\d{4}-\d{2}$/.test(req.query.mes) ? req.query.mes : new Date().toISOString().slice(0, 7);
-    const { rows } = await q(`SELECT pergunta, tabelas, fontes, criado_em FROM ${S}.dados_resposta WHERE email = $1 AND to_char(criado_em, 'YYYY-MM') = $2
+    const mes = typeof req.query.mes === 'string' && /^\d{4}-\d{2}$/.test(req.query.mes) ? req.query.mes : mesBrasilia();
+    const { rows } = await q(`SELECT pergunta, tabelas, fontes, criado_em FROM ${S}.dados_resposta WHERE email = $1 AND to_char(criado_em AT TIME ZONE 'America/Sao_Paulo', 'YYYY-MM') = $2
       ORDER BY criado_em DESC LIMIT 500`, [userOf(req), mes]);
     const respostas = rows.map((r) => ({ pergunta: String(r.pergunta), tabelas: (r.tabelas as string[] | null) ?? [], fontes: (r.fontes as Fonte[] | null) ?? [] }));
     res.json({ mes, respostas: respostas.length, perguntas: [...new Set(respostas.map((r) => r.pergunta.trim()))].slice(0, 10), grafo: grafoAcumulado(respostas) });

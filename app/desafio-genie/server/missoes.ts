@@ -693,7 +693,7 @@ export async function setupMissoes(kit: Kit) {
       // Independent reads in parallel: the page load waits for the slowest query, not for the sum of all of them.
       const [, linhas, ideiaR, pe, marca, tourR, pendR] = await Promise.all([
         kit.lakebase.query(`INSERT INTO ${S}.evento (email, tipo) SELECT $1, 'acesso' WHERE NOT EXISTS
-          (SELECT 1 FROM ${S}.evento WHERE email = $1 AND tipo = 'acesso' AND criado_em >= date_trunc('day', NOW()))`, [email]), // one access event per person per day
+          (SELECT 1 FROM ${S}.evento WHERE email = $1 AND tipo = 'acesso' AND criado_em >= date_trunc('day', NOW() AT TIME ZONE 'America/Sao_Paulo') AT TIME ZONE 'America/Sao_Paulo')`, [email]), // one access event per person per day (Brasília day)
         calcularC(hojeVale(req)),
         kit.lakebase.query(`SELECT titulo, problema, pergunta, resultado FROM ${S}.ideia WHERE email = $1`, [email]),
         pitchesDe(email),
