@@ -43,7 +43,7 @@ const ColunasSchema = z.object({ colunas: z.array(z.object({ nome: z.string(), t
 
 type Resposta = z.infer<typeof RespostaSchema>;
 type Resultado = z.infer<typeof ResultadoSchema>;
-interface Turno { id: string; fim?: number; pergunta: string; conv: string; resp: string; estado: 'trabalhando' | 'completed' | 'incomplete' | 'failed' | 'erro'; dados: Resposta | null; resultados: Map<string, Resultado>; erro?: string; limite?: boolean }
+interface Turno { id: string; fim?: number; pergunta: string; conv: string; resp: string; estado: 'trabalhando' | 'completed' | 'incomplete' | 'failed' | 'erro'; dados: Resposta | null; resultados: Map<string, Resultado>; resultadosFalhos?: Set<string>; erro?: string; limite?: boolean }
 
 const esperar = (ms: number) => new Promise((ok) => setTimeout(ok, ms));
 /** Progress lines for people: no raw query results, no "Thinking:" prefix, no repeats, short. */
@@ -123,7 +123,7 @@ function TurnoView({ turno, area, aviso = true }: { turno: Turno; area?: AreaCha
           {d.consultas.map((c, i) => {
             const r = turno.resultados.get(c.itemId);
             if (r && r.total === 0) return null;
-            return <GraficoResultado key={c.itemId} titulo={`${t('dados.chat.consulta')} ${i + 1}`} sql={c.sql} statement={r?.statement ?? null} total={r?.total ?? 0} truncado={r?.truncado ?? false} />;
+            return <GraficoResultado key={c.itemId} titulo={`${t('dados.chat.consulta')} ${i + 1}`} sql={c.sql} statement={r?.statement ?? null} total={r?.total ?? 0} truncado={r?.truncado ?? false} falhou={!r && Boolean(turno.resultadosFalhos?.has(c.itemId))} />;
           })}
           <div className="flex flex-wrap items-center gap-1.5 text-xs">
             <span className="text-muted-foreground">{t('dados.chat.fontes')}:</span>
@@ -193,7 +193,7 @@ export function Chat({ texto, setTexto, caso, area = null, sugestoes = [], evita
       onRespostaRef.current?.();
       for (const c of r.consultas.slice(0, 4)) {
         void getJson(`/api/dados/resultado/${conv}/${resp}/${c.itemId}`, ResultadoSchema)
-          .then((res) => mudar(id, (x) => ({ ...x, resultados: new Map(x.resultados).set(c.itemId, res) }))).catch(() => {});
+          .then((res) => mudar(id, (x) => ({ ...x, resultados: new Map(x.resultados).set(c.itemId, res) }))).catch(() => mudar(id, (x) => ({ ...x, resultadosFalhos: new Set(x.resultadosFalhos).add(c.itemId) })));
       }
       return;
     }

@@ -42,7 +42,7 @@ export const dados = secao({
       fontes: 'Fontes desta resposta', semFontes: 'Esta resposta não citou fontes.', grafo: 'Grafo da resposta',
       incompleta: 'O Genie One não terminou esta resposta. Tente reformular ou abra no Genie One.', falhou: 'O Genie One não conseguiu responder.',
       aviso: 'Respostas geradas por IA com o seu login: confira os números e a consulta antes de decidir. Não vale pontos.',
-      resultadoTruncado: 'Mostrando parte do resultado ({{n}} linhas no total).', carregandoResultado: 'Carregando o resultado...',
+      resultadoTruncado: 'Mostrando parte do resultado ({{n}} linhas no total).', carregandoResultado: 'Carregando o resultado...', erroResultado: 'Não consegui carregar o resultado desta consulta. O SQL continua disponível.', erroColunas: 'Não consegui carregar as colunas desta tabela.',
     },
     ontologia: {
       vazio: 'Ainda não há respostas neste mês. Pergunte no Chat e veja aqui o que as suas respostas usaram.',
@@ -101,7 +101,7 @@ export const dados = secao({
       fontes: 'Sources of this answer', semFontes: 'This answer did not cite sources.', grafo: 'Answer graph',
       incompleta: 'Genie One did not finish this answer. Try rephrasing or open it in Genie One.', falhou: 'Genie One could not answer.',
       aviso: 'AI-generated answers with your login: check the numbers and the query before deciding. No points.',
-      resultadoTruncado: 'Showing part of the result ({{n}} rows in total).', carregandoResultado: 'Loading the result...',
+      resultadoTruncado: 'Showing part of the result ({{n}} rows in total).', carregandoResultado: 'Loading the result...', erroResultado: 'I could not load the result of this query. The SQL is still available.', erroColunas: 'I could not load the columns of this table.',
     },
     ontologia: {
       vazio: 'No answers this month yet. Ask in the Chat and see here what your answers used.',
@@ -160,7 +160,7 @@ export const dados = secao({
       fontes: 'Fuentes de esta respuesta', semFontes: 'Esta respuesta no citó fuentes.', grafo: 'Grafo de la respuesta',
       incompleta: 'Genie One no terminó esta respuesta. Intenta reformular o ábrela en Genie One.', falhou: 'Genie One no pudo responder.',
       aviso: 'Respuestas generadas por IA con tu login: revisa los números y la consulta antes de decidir. No suma puntos.',
-      resultadoTruncado: 'Mostrando parte del resultado ({{n}} filas en total).', carregandoResultado: 'Cargando el resultado...',
+      resultadoTruncado: 'Mostrando parte del resultado ({{n}} filas en total).', carregandoResultado: 'Cargando el resultado...', erroResultado: 'No pude cargar el resultado de esta consulta. El SQL sigue disponible.', erroColunas: 'No pude cargar las columnas de esta tabla.',
     },
     ontologia: {
       vazio: 'Aún no hay respuestas este mes. Pregunta en el Chat y mira aquí lo que usaron tus respuestas.',
