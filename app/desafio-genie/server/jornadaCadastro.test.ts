@@ -6,16 +6,18 @@ import { rotasJornada } from './jornada';
 // No system tables in the tests: the journey falls back to the questions asked in the app.
 vi.mock('./perguntasGenieOne', () => ({ perguntasGenieOne: () => Promise.resolve(null) }));
 
+// The real fetch, for the calls to the test server: the Genie calls are stubbed per test.
+const local = globalThis.fetch;
 type Q = (sql: string, params?: unknown[]) => Promise<{ rows: Record<string, unknown>[] }>;
 let fechar: (() => void) | null = null;
-afterEach(() => { fechar?.(); fechar = null; });
+afterEach(() => { fechar?.(); fechar = null; vi.unstubAllGlobals(); vi.unstubAllEnvs(); });
 
 /** The journey routes with a fake database: `registrado` says whether the person finished the sign-up. */
 function subirJornada(registrado: boolean, extra: Record<string, unknown> = {}, linhas: (sql: string) => Record<string, unknown>[] | undefined = () => undefined) {
   const escritas: string[] = [];
-  const q: Q = (sql) => {
+  const q: Q = (sql, params) => {
     if (/SELECT 1 FROM \S+\.participante WHERE email = \$1 AND registrado_em IS NOT NULL/.test(sql)) return Promise.resolve({ rows: registrado ? [{ '?column?': 1 }] : [] });
-    if (/^\s*(INSERT|UPDATE)/.test(sql)) escritas.push(sql);
+    if (/^\s*(INSERT|UPDATE)/.test(sql)) escritas.push(sql + JSON.stringify(params ?? []));
     return Promise.resolve({ rows: linhas(sql) ?? [] });
   };
   const app = express();
@@ -25,8 +27,8 @@ function subirJornada(registrado: boolean, extra: Record<string, unknown> = {}, 
   const srv = app.listen(0);
   fechar = () => srv.close();
   const url = `http://127.0.0.1:${(srv.address() as AddressInfo).port}`;
-  const post = (rota: string, corpo: unknown) => fetch(url + rota, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(corpo) });
-  const get = (rota: string) => fetch(url + rota);
+  const post = (rota: string, corpo: unknown) => local(url + rota, { method: 'POST', headers: { 'Content-Type': 'application/json', 'x-forwarded-access-token': 'tok' }, body: JSON.stringify(corpo) });
+  const get = (rota: string) => local(url + rota);
   return { post, get, escritas };
 }
 
@@ -105,5 +107,36 @@ describe('andamento da jornada para os embaixadores', () => {
     expect(b.pessoas[0]).toMatchObject({ email: 'ana@arcelormittal.com.br', g1Meses: [2, 0], appMeses: [3, 0] });
     expect(b.semCadastro).toEqual([{ email: 'caio@arcelormittal.com.br', primeiroAcesso: '2026-12-01T12:00:00.000Z', ultimoAcesso: '2026-12-03T12:00:00.000Z', dias: 2, g1Meses: [0, 1] }]);
     expect(b.soGenieOne).toEqual([]);
+  });
+});
+
+describe('pergunta ao agente geral só conta conferida no Genie', () => {
+  const CORPO = { conversationId: 'conv-1', messageId: 'msg-1', pergunta: 'texto do corpo', resposta: 'r' };
+  const genie = (status: number, body: unknown) => {
+    vi.stubEnv('GENIE_GERAL_SPACE_ID', 'geral-1');
+    vi.stubEnv('DATABRICKS_HOST', 'https://example.cloud.databricks.com');
+    const f = vi.fn(() => Promise.resolve(new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json' } })));
+    vi.stubGlobal('fetch', f);
+    return f;
+  };
+  it('refuses a message that is not in the person\'s conversation (403) and writes nothing', async () => {
+    genie(404, { error_code: 'NOT_FOUND' });
+    const s = subirJornada(true);
+    expect((await s.post('/api/jornada/pergunta-geral', CORPO)).status).toBe(403);
+    expect(s.escritas).toHaveLength(0);
+  });
+  it('requires both ids in the Genie format (400)', async () => {
+    const f = genie(200, { status: 'COMPLETED' });
+    const s = subirJornada(true);
+    expect((await s.post('/api/jornada/pergunta-geral', { ...CORPO, conversationId: undefined })).status).toBe(400);
+    expect((await s.post('/api/jornada/pergunta-geral', { ...CORPO, messageId: 'a/b' })).status).toBe(400);
+    expect(f).not.toHaveBeenCalled();
+  });
+  it('records a COMPLETED answer with the question from the Genie, in the general space', async () => {
+    const f = genie(200, { status: 'COMPLETED', content: 'Qual a produção de aço?' });
+    const s = subirJornada(true);
+    expect((await s.post('/api/jornada/pergunta-geral', CORPO)).status).toBe(200);
+    expect((f.mock.calls[0] as unknown as [string])[0]).toContain('/genie/spaces/geral-1/conversations/conv-1/messages/msg-1');
+    expect(s.escritas.some((x) => x.includes('dados_resposta') && x.includes('Qual a produção de aço?') && !x.includes('texto do corpo'))).toBe(true);
   });
 });

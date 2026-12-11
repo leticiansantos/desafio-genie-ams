@@ -7,7 +7,8 @@ import { custoMedioMes, rotasUsoGenie, sqlSp } from './usoGenie';
 import { medirConsultas } from './custoPergunta';
 import { avaliarPergunta } from '../shared/qualidadePergunta';
 import { idiomaDe, traduzirBadge, traduzirRespostas } from './textos';
-import { CASOS, CHAT_DADOS, DADOS_ABAS, DADOS_DDL, host as hostDados, rotasDados } from './genieOne';
+import { CASOS, CHAT_DADOS, DADOS_ABAS, DADOS_DDL, ErroDados, host as hostDados, rotasDados, tokenDe } from './genieOne';
+import { ID_GENIE, type MensagemValidada, validarMensagemGenie } from './genieMensagem';
 import { AREAS, bancaDaInstalacao, bancaVista, unidadeDaInstalacao, urlLogoUnidade, DATAS, diaExiste, JORNADA_DADOS, JORNADA_DDL, marcaDaInstalacao, programaDaMarca, rotasJornada, textosDaMarca, temFotoCamiseta, urlFotoCamiseta, urlAvatarBanca } from './jornada';
 import { repetirAteConseguir } from './retentar';
 import { rotasPlanilha } from './planilha';
@@ -388,7 +389,8 @@ const Publicacao = z.object({
 });
 const Moderacao = z.object({ acao: z.enum(['aprovar', 'recusar', 'destaque', 'tirar_destaque']), motivo: z.string().trim().max(300).optional() });
 const Registro = z.object({ nome: z.string().trim().min(2).max(120), area: z.string().trim().min(2).max(80), consentimento: z.literal(true) });
-const Pergunta = z.object({ pergunta: z.string().trim().min(1).max(2000), conversationId: z.string().max(100).optional(), messageId: z.string().max(100),
+// conversationId and messageId are required: the answer is checked in the person's Genie conversation before it earns anything.
+const Pergunta = z.object({ pergunta: z.string().trim().min(1).max(2000), conversationId: z.string().regex(ID_GENIE), messageId: z.string().regex(ID_GENIE),
   statementIds: z.array(z.string().regex(/^[0-9a-f-]{8,64}$/i)).max(5).default([]) });
 const Quiz = z.object({ resposta: z.string().max(200) });
 const GenieOne = z.object({ texto: z.string().trim().min(5).max(500) });
@@ -790,11 +792,19 @@ export async function setupMissoes(kit: Kit) {
       const abertas = CFG.missoes.filter((x) => estado(x, dia) === 'aberta');
       const feitas = abertas.length > 1 ? new Set((await kit.lakebase.query(`SELECT missao FROM ${S}.missao_status WHERE email = $1 AND pergunta_ok`, [email])).rows.map((r) => str(r.missao))) : new Set<string>();
       const m = abertas.find((x) => !feitas.has(x.codigo)) ?? missaoAtual(dia);
+      // Only a COMPLETED answer that exists in the person's own conversation counts: the question text and the statements come
+      // from the Genie, never from the request body.
+      let msg: MensagemValidada;
+      try { msg = await validarMensagemGenie(tokenDe(req), process.env.DATABRICKS_GENIE_SPACE_ID ?? '', b.data.conversationId, b.data.messageId); } catch (e) {
+        if (e instanceof ErroDados) { res.status(e.status).json({ error: e.message }); return; }
+        throw e;
+      }
+      const pergunta = msg.pergunta || b.data.pergunta;
       const ins = await kit.lakebase.query(`INSERT INTO ${S}.evento (email, tipo, missao, texto, conversation_id, message_id)
         VALUES ($1, 'pergunta', $2, $3, $4, $5) ON CONFLICT DO NOTHING RETURNING id`,
-        [email, m?.codigo ?? null, b.data.pergunta, b.data.conversationId ?? null, b.data.messageId]);
+        [email, m?.codigo ?? null, pergunta, b.data.conversationId, b.data.messageId]);
       const novo = ins.rows.length > 0;
-      if (novo) void medirPergunta(email, b.data.messageId, b.data.statementIds, b.data.pergunta);
+      if (novo) void medirPergunta(email, b.data.messageId, msg.statementIds, pergunta);
       let registrouAgora = false;
       if (!p.registrado_em) {
         await kit.lakebase.query(`UPDATE ${S}.participante SET registrado_em = NOW() WHERE email = $1`, [email]);

@@ -4,7 +4,8 @@ import { dataHoraBrasilia, rankingDePitches } from '../shared/ranking';
 import { join } from 'node:path';
 import type { Application, Request, Response } from 'express';
 import { z } from 'zod';
-import { CASOS } from './genieOne';
+import { CASOS, ErroDados, tokenDe } from './genieOne';
+import { ID_GENIE, type MensagemValidada, validarMensagemGenie } from './genieMensagem';
 import { perguntasGenieOne, type PerguntasPorMes } from './perguntasGenieOne';
 import { nomesWorkspace } from './usoGenie';
 import { em, TextoSchema, type Idioma } from '../shared/casos';
@@ -353,12 +354,18 @@ export function rotasJornada(app: Application, { q, S, userOf, hoje, hojeVale, i
     res.json({ ok: true });
   }));
   // A question answered by the general Genie Agent (the company "em números" agent) also counts as a question to the data (step 1).
-  const PerguntaGeral = z.object({ messageId: z.string().regex(/^[\w-]{1,80}$/), conversationId: z.string().regex(/^[\w-]{1,80}$/), pergunta: z.string().trim().min(1).max(2000), resposta: z.string().max(20000).default('') });
+  const PerguntaGeral = z.object({ messageId: z.string().regex(ID_GENIE), conversationId: z.string().regex(ID_GENIE), pergunta: z.string().trim().min(1).max(2000), resposta: z.string().max(20000).default('') });
   app.post('/api/jornada/pergunta-geral', wrap(async (req, res) => {
     const b = PerguntaGeral.safeParse(req.body);
     if (!b.success) { res.status(400).json({ error: 'Pergunta inválida' }); return; }
+    // The step counts only for a COMPLETED answer in the person's own conversation of the general space (not a typed id).
+    let msg: MensagemValidada;
+    try { msg = await validarMensagemGenie(tokenDe(req), process.env.GENIE_GERAL_SPACE_ID ?? '', b.data.conversationId, b.data.messageId); } catch (e) {
+      if (e instanceof ErroDados) { res.status(e.status).json({ error: e.message }); return; }
+      throw e;
+    }
     await q(`INSERT INTO ${S}.dados_resposta (response_id, email, conversation_id, pergunta, tabelas, fontes, caso_id, resposta, modo) VALUES ($1, $2, $3, $4, '{}', '[]', 'empresa_geral', $5, 'chat')
-      ON CONFLICT (response_id) DO NOTHING`, [`geral-${b.data.messageId}`, userOf(req), b.data.conversationId, b.data.pergunta, b.data.resposta]);
+      ON CONFLICT (response_id) DO NOTHING`, [`geral-${b.data.messageId}`, userOf(req), b.data.conversationId, msg.pergunta || b.data.pergunta, b.data.resposta]);
     res.json({ ok: true });
   }));
   // Public counters, no names: sign-ups, evaluated pitches and the days to the next date (pitch opening or closing).
