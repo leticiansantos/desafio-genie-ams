@@ -214,11 +214,13 @@ O ganho_estimado é o que a pessoa disse que o caso ganha (o número dela, na un
   return ResumoPitch.parse(JSON.parse(raw.slice(raw.indexOf('{'), raw.lastIndexOf('}') + 1)));
 }
 
+/** Removes the delimiter tags from what the person said or showed, in any spacing or with attributes, so it cannot close them early. */
+export const limparDelimitadores = (t: string) => t.replace(/<\s*\/?\s*(transcricao|telas)\b[^>]*>/gi, '');
+
 export async function avaliar(transcricao: string, telas: string[], segundos: number, modo: string, idioma: Idioma = 'pt', ganho: ContextoGanho | null = null): Promise<AvaliacaoIA> {
-  const limpa = (t: string) => t.replace(/<\/?(transcricao|telas)>/gi, '');
   // The person's baseline and goal: the "Resultados alcançados" criterion is judged against them.
   const medicao = medicaoTexto(ganho);
-  const conteudo = `Duração da fala: ${Math.round(segundos)} segundos.${medicao ? `\n${medicao} No critério "resultado", compare o que a pessoa mostrou com a linha de base e a meta.` : ''}\n\n<transcricao>\n${limpa(transcricao.slice(0, 30_000))}\n</transcricao>\n\n<telas>\n${telas.length ? telas.map((t, i) => `${i + 1}. ${limpa(t)}`).join('\n') : '(nenhuma tela compartilhada)'}\n</telas>`;
+  const conteudo = `Duração da fala: ${Math.round(segundos)} segundos.${medicao ? `\n${medicao} No critério "resultado", compare o que a pessoa mostrou com a linha de base e a meta.` : ''}\n\n<transcricao>\n${limparDelimitadores(transcricao.slice(0, 30_000))}\n</transcricao>\n\n<telas>\n${telas.length ? telas.map((t, i) => `${i + 1}. ${limparDelimitadores(t)}`).join('\n') : '(nenhuma tela compartilhada)'}\n</telas>`;
   let erro: unknown = null;
   for (let tentativa = 0; tentativa < 2; tentativa++) {
     try {
