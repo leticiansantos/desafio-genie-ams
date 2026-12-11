@@ -14,16 +14,24 @@ const ENV: Record<Alias, string> = {
 export const temModelo = (a: Alias) => Boolean(process.env[ENV[a]]);
 
 let client: WorkspaceClient | null = null;
-async function chamar(alias: Alias, payload: unknown): Promise<unknown> {
+/**
+ * Calls a model endpoint. With `vaga`, the call first takes a slot of that queue and keeps it until the HTTP request
+ * itself settles: after a timeout the endpoint is still working on the payload, so the slot is not free yet.
+ */
+async function chamar(alias: Alias, payload: unknown, vaga?: () => Promise<() => void>): Promise<unknown> {
   const name = process.env[ENV[alias]];
   if (!name) throw new Error(`Modelo "${alias}" não configurado`);
   client ??= new WorkspaceClient({});
+  const liberar = vaga ? await vaga() : () => {};
+  let req: Promise<unknown>;
+  try { req = pedido(name, payload); } catch (e) { liberar(); throw e; }
+  void req.then(liberar, liberar);
   // No call waits forever: a slow endpoint must not hang the end of a pitch.
   // A served Whisper on CPU takes about as long as the audio (60 s chunks): it gets more room than the chat models.
   const limite = alias === 'tts' ? 20_000 : alias === 'stt' ? 150_000 : 120_000;
   let timer: ReturnType<typeof setTimeout> | undefined;
   const tempo = new Promise<never>((_ok, falha) => { timer = setTimeout(() => falha(new Error(`Modelo "${alias}" não respondeu em ${limite / 1000} s`)), limite); });
-  try { return await Promise.race([pedido(name, payload), tempo]); } finally { clearTimeout(timer); }
+  try { return await Promise.race([req, tempo]); } finally { clearTimeout(timer); }
 }
 function pedido(name: string, payload: unknown): Promise<unknown> {
   return (client as WorkspaceClient).apiClient.request({
@@ -70,12 +78,19 @@ const VOCABULARIO: Record<'pt' | 'en' | 'es', string> = {
  */
 const sttWhisper = () => (process.env.DATABRICKS_SERVING_ENDPOINT_STT_TIPO ?? '').trim().toLowerCase() === 'whisper';
 
-// At most 2 transcriptions at a time: more would only make every chunk slower on a CPU endpoint (and pass the time limit).
-const MAX_STT = 2; let emUso = 0; const fila: (() => void)[] = [];
-async function naFila<T>(f: () => Promise<T>): Promise<T> {
-  if (emUso >= MAX_STT) await new Promise<void>((ok) => fila.push(ok));
-  emUso++;
-  try { return await f(); } finally { emUso--; fila.shift()?.(); }
+/** Transcriptions at a time (env STT_CONCORRENCIA, default 2): more would only make every chunk slower on a CPU endpoint. */
+export function concorrenciaStt(env: Record<string, string | undefined>): number {
+  const v = (env.STT_CONCORRENCIA ?? '').trim();
+  const n = /^\d+$/.test(v) ? Number(v) : NaN;
+  return Number.isSafeInteger(n) && n >= 1 ? n : 2;
+}
+let emUso = 0; const fila: (() => void)[] = [];
+/** Takes a transcription slot; the returned function frees it (once) or hands it straight to the next in line. */
+function vagaStt(): Promise<() => void> {
+  let livre = false;
+  const liberar = () => { if (livre) return; livre = true; const prox = fila.shift(); if (prox) prox(); else emUso--; };
+  if (emUso < concorrenciaStt(process.env)) { emUso++; return Promise.resolve(liberar); }
+  return new Promise((ok) => fila.push(() => ok(liberar)));
 }
 /** Whisper sometimes returns the vocabulary sentence itself on a silent chunk: that is not speech. */
 export function ecoDoVocabulario(t: string): boolean {
@@ -83,8 +98,8 @@ export function ecoDoVocabulario(t: string): boolean {
   const v = n(t);
   return v.length > 0 && Object.values(VOCABULARIO).some((f) => n(f).includes(v) || v === n(f));
 }
-async function transcreverWhisper(wav: Buffer, idioma: 'pt' | 'en' | 'es'): Promise<string> {
-  const out = (await chamar('stt', { dataframe_records: [{ audio: wav.toString('base64'), language: idioma, prompt: VOCABULARIO[idioma] }] })) as { predictions?: { text?: string }[] | { text?: string[] } };
+async function transcreverWhisper(wav: Buffer, idioma: 'pt' | 'en' | 'es', naFila = true): Promise<string> {
+  const out = (await chamar('stt', { dataframe_records: [{ audio: wav.toString('base64'), language: idioma, prompt: VOCABULARIO[idioma] }] }, naFila ? vagaStt : undefined)) as { predictions?: { text?: string }[] | { text?: string[] } };
   const p = out.predictions;
   const t = (Array.isArray(p) ? p[0]?.text : p?.text?.[0]) ?? '';
   // Whisper writes the brand as it hears it: fix "Jini One", "GenAI One" and the like. A plain "GenAI" stays (it is a real term).
@@ -97,11 +112,11 @@ export async function transcrever(wav: Buffer, idioma: 'pt' | 'en' | 'es' = 'pt'
     // A served Whisper may still be waking up (it scales to zero): one more try before losing a minute of the pitch.
     // One more try only for a connection or wake-up error: after a timeout the endpoint is still working on the same chunk,
     // and sending it again would double its load.
-    const w = await naFila(() => transcreverWhisper(wav, idioma)).catch((e: unknown) => {
+    const w = await transcreverWhisper(wav, idioma).catch((e: unknown) => {
       const m = (e as Error).message;
       if (/não respondeu em/.test(m)) throw e;
       console.log('[pitch] transcrição: nova tentativa:', m);
-      return naFila(() => transcreverWhisper(wav, idioma));
+      return transcreverWhisper(wav, idioma);
     });
     return silencio(w) || ecoDoVocabulario(w) ? '' : w;
   }
@@ -150,7 +165,7 @@ export function despertarStt(): void {
   wav.write('RIFF', 0); wav.writeUInt32LE(36 + n * 2, 4); wav.write('WAVE', 8); wav.write('fmt ', 12);
   wav.writeUInt32LE(16, 16); wav.writeUInt16LE(1, 20); wav.writeUInt16LE(1, 22); wav.writeUInt32LE(16000, 24);
   wav.writeUInt32LE(32000, 28); wav.writeUInt16LE(2, 32); wav.writeUInt16LE(16, 34); wav.write('data', 36); wav.writeUInt32LE(n * 2, 40);
-  transcreverWhisper(wav, 'pt').catch((e: unknown) => console.log('[pitch] transcrição acordando:', (e as Error).message));
+  transcreverWhisper(wav, 'pt', false).catch((e: unknown) => console.log('[pitch] transcrição acordando:', (e as Error).message));
 }
 let ultimoDespertar = 0;
 /** The voice endpoint scales to zero: opening the pitch room wakes it, at most once every 5 minutes. */
