@@ -18,6 +18,7 @@ export const DURACAO_MAX = 300;
 const TRECHO_MAX_BYTES = 3 * 1024 * 1024; // 60 s of 16 kHz mono WAV is about 1.9 MB
 const LIMITE_DIA = 20;
 const TELAS_MAX = 12;
+const TELA_SEM_DESCRICAO = 'tela compartilhada (sem descrição)';
 
 export const ABERTURA = 'Olá, eu sou a banca do Genie Pitch. Você tem cinco minutos e eu não vou interromper. Qual é o caso de uso que você vai apresentar? Pode começar.';
 export const ENCERRAMENTO = 'Tempo encerrado. Obrigada, já estou avaliando o seu pitch.';
@@ -339,8 +340,14 @@ export function rotasPitch(app: Application, ctx: Ctx): void {
     if (!b.success || p.status !== 'em_andamento') { res.status(400).json({ error: 'Imagem inválida' }); return; }
     const telas = z.array(z.string()).catch([]).parse(p.telas);
     if (telas.length >= TELAS_MAX) { res.json({ ok: true, ignorada: true }); return; }
-    const descricao = await descreverTela(b.data.imagem); // the image is dropped here
-    await q(`UPDATE ${S}.pitch SET telas = telas || $2::jsonb WHERE id = $1`, [p.id, JSON.stringify([descricao])]);
+    // Without the vision model (or when it fails) the screen still counts as shared, with a marker instead of a description.
+    let descricao = TELA_SEM_DESCRICAO;
+    if (temModelo('fast')) {
+      try { descricao = await descreverTela(b.data.imagem) || TELA_SEM_DESCRICAO; } // the image is dropped here
+      catch (e) { console.error('[pitch] tela:', (e as Error).message.slice(0, 200)); }
+    }
+    // The cap is checked again in the statement: two screens sent at once never pass TELAS_MAX.
+    await q(`UPDATE ${S}.pitch SET telas = telas || $2::jsonb WHERE id = $1 AND status = 'em_andamento' AND jsonb_array_length(telas) < $3`, [p.id, JSON.stringify([descricao]), TELAS_MAX]);
     res.json({ ok: true });
   }));
 
