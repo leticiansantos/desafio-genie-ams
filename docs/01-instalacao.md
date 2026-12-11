@@ -6,7 +6,7 @@ Roteiro para instalar o **Desafio Genie ArcelorMittal** (`desafio-genie-ams`) no
 
 | Papel | Para quê |
 |---|---|
-| Admin do workspace Databricks | Criar o app, o Lakebase, o warehouse, os endpoints de modelo (GPT-OSS 120B, Llama 4 Maverick), o Whisper `ams-stt` e dar os acessos. Não há ADI nesta instalação |
+| Admin do workspace Databricks | Criar o app, o Lakebase, o warehouse, os endpoints de modelo (GPT-OSS 120B, Llama 4 Maverick), liberar o Gemini da transcrição no Unity Gateway e dar os acessos. Não há ADI nesta instalação |
 | Dono do catálogo `ams_desafio_genie` (ou admin do metastore) | Criar `ams_geral`, os schemas de planilhas e de dados e os GRANTs (docs/02) |
 | Admin da conta Databricks | Revogar o acesso direto às tabelas de sistema (docs/04) |
 | Admin do Entra ID (Cloud Application Administrator) | Consentimento do conector Microsoft 365 (docs/03) |
@@ -15,13 +15,13 @@ Roteiro para instalar o **Desafio Genie ArcelorMittal** (`desafio-genie-ams`) no
 ## 1. Pré-requisitos na máquina de quem instala
 
 - Databricks CLI 1.20 ou mais nova, Node 22+ com npm, Python 3, `zip` e `unzip`.
-- Para criar o Whisper da transcrição (docs/04): Python 3.10 para criar o venv.
+- Só se usar o Whisper em vez do Gemini na transcrição (docs/04): Python 3.10 para criar o venv.
 - `databricks auth login --host https://<url do workspace da ArcelorMittal Sistemas> --profile ams`
 - ☐ `databricks current-user me --profile ams` responde com o seu e-mail.
 
 ## 2. Habilitar os componentes Databricks (docs/04)
 
-Siga o **Checklist de ativação** de [04-componentes-databricks.md](04-componentes-databricks.md): modelos GPT-OSS 120B e Llama 4 Maverick (hospedados pela Databricks, sem ADI), o endpoint Whisper `ams-stt`, Genie One, Genie Agents, AI Gateway, Lakebase, SQL Warehouse serverless e Databricks Apps.
+Siga o **Checklist de ativação** de [04-componentes-databricks.md](04-componentes-databricks.md): modelos GPT-OSS 120B e Llama 4 Maverick (hospedados pela Databricks, sem ADI), a liberação do Gemini da transcrição no Unity Gateway, Genie One, Genie Agents, AI Gateway, Lakebase, SQL Warehouse serverless e Databricks Apps.
 
 ## 3. Dados e acessos no Unity Catalog (docs/02)
 
@@ -55,7 +55,7 @@ cp install/ams.env.exemplo install/ams.env     # preencha os <...> (warehouse, g
 
 O instalador, nesta ordem: cria o schema do programa e usa o agente "ArcelorMittal em números" como Genie do programa (passos 1 e 2), cria o Lakebase (3), gera e publica o app com os escopos de usuário (4), dá as permissões ao app e aos participantes, cria as views filtradas das tabelas de sistema (5) e cria o alerta de prazos (6). No fim mostra a URL do app.
 
-Se `MODEL_STT_TIPO=whisper` e o endpoint definido em `MODEL_STT` não existir, o instalador para e pede que você crie o endpoint antes (docs/04). 
+Com `MODEL_STT_TIPO=gateway` (padrão) o instalador não pede endpoint de transcrição: testa o modelo e lista a liberação do EXECUTE nas pendências. Se `MODEL_STT_TIPO=whisper` e o endpoint definido em `MODEL_STT` não existir, o instalador para e pede que você crie o endpoint antes (docs/04). 
 Para só republicar o app depois de uma mudança: `./deploy.sh install/ams.env`.
 
 Variáveis de marca e logos (no `ams.env`, já estão no exemplo): `MARCA_LOGO=ams/marca.png` (logo do programa, no cabeçalho), `MARCA_LOGO_UNIDADE=ams/marca-unidade.png` (logo da ArcelorMittal Sistemas, no início, no Sobre e na banca do pitch; o nome vem de `marca.unidade` em `ams/areas.json`), `PREMIO_CAMISETA` e `BANCA_AVATAR`.

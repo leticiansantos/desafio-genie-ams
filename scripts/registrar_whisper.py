@@ -97,6 +97,8 @@ def serve(w, name, version, endpoint_name, workload="Small", sempre_ligado=False
         if update == "UPDATE_FAILED":
             raise SystemExit("A criação do endpoint falhou. Veja os registros de build na página do endpoint.")
         time.sleep(30)
+    else:
+        raise SystemExit(f"Tempo esgotado (1 hora): o endpoint {endpoint_name} não ficou READY. Veja a página do endpoint; não use MODEL_STT até ele ficar pronto.")
     print(f"Pronto. No arquivo da instalação: MODEL_STT={endpoint_name} e MODEL_STT_TIPO=whisper.")
 
 

@@ -31,26 +31,27 @@ APP_NAME="$(perguntar "Nome do app (minúsculas e hífen, até 30 caracteres)" "
 LAKEBASE_PROJECT="$(perguntar "Projeto Lakebase (criado se não existir)" "$APP_NAME")"
 PARTICIPANTES_GROUP="$(perguntar "Grupo de participantes no workspace (vazio para compartilhar depois)" "")"
 EMBAIXADORES="$(perguntar "E-mail do primeiro embaixador (configura o programa no app)" "$EU")"
+HOST_WS="$(databricks auth describe --profile "$PROFILE" -o json | py -c 'import json,sys; print(json.load(sys.stdin)["details"]["host"])')"
+WS_AZURE="$(printf '%s' "$HOST_WS" | sed -nE 's#^https?://adb-([0-9]+)\.[0-9]+\.azuredatabricks\.net(/.*)?$#\1#p')"
+GENIE_ONE_WORKSPACE_ID="$(perguntar "Id numérico do workspace (o \"o=\" da URL do workspace)" "$WS_AZURE")"
+[[ "$GENIE_ONE_WORKSPACE_ID" =~ ^[0-9]+$ ]] || { echo "Informe o id numérico do workspace." >&2; exit 1; }
 
 echo
 echo "Modelos de serving neste workspace:"
-EPS="$(databricks serving-endpoints list --profile "$PROFILE" -o json 2>/dev/null | py -c 'import json,sys; print(" ".join(e["name"] for e in json.load(sys.stdin)))' || true)"
-tem() { case " $EPS " in *" $1 "*) return 0;; *) return 1;; esac; }
-primeiro() { for n in "$@"; do tem "$n" && { printf '%s' "$n"; return; }; done; }
+# Each endpoint is checked by name: the endpoint list leaves out the models hosted by Databricks.
+tem() { databricks serving-endpoints get "$1" --profile "$PROFILE" >/dev/null 2>&1; }
+primeiro() { for n in "$@"; do tem "$n" && { printf '%s' "$n"; return 0; }; done; return 0; }
 MODEL_DEFAULT="$(primeiro databricks-gpt-oss-120b databricks-claude-sonnet-5-5 databricks-claude-sonnet-4-5 databricks-claude-3-7-sonnet)"
 MODEL_FAST="$(primeiro databricks-llama-4-maverick databricks-claude-haiku-5-5 databricks-claude-haiku-4-5)"
-MODEL_STT=""; MODEL_STT_TIPO=""
-if tem ams-stt; then MODEL_STT=ams-stt; MODEL_STT_TIPO=whisper; else MODEL_STT="$(primeiro databricks-gemini-3-5-flash databricks-gemini-2-5-flash)"; fi
-if [ -z "$MODEL_STT" ] && tem missoes-stt; then MODEL_STT=missoes-stt; MODEL_STT_TIPO=whisper; fi
+# Transcription: Gemini through the Unity Gateway with each person's token (no serving endpoint; install.sh tests it and lists the
+# EXECUTE the admin must give). Whisper stays an alternative: MODEL_STT=ams-stt and MODEL_STT_TIPO=whisper in the env file.
+MODEL_STT="system.ai.gemini-3-5-flash"; MODEL_STT_TIPO="gateway"
 MODEL_TTS="$(primeiro pd-tts missoes-tts)"
 echo "  banca do pitch: ${MODEL_DEFAULT:-não encontrado}"
 echo "  leitura de telas: ${MODEL_FAST:-não encontrado}"
-echo "  transcrição: ${MODEL_STT:-não encontrada}${MODEL_STT_TIPO:+ (Whisper)}"
+echo "  transcrição: $MODEL_STT (Unity Gateway, com o login de cada pessoa)"
 echo "  voz da banca: ${MODEL_TTS:-voz do navegador}"
-if [ -z "$MODEL_STT" ]; then
-  echo "  Sem transcrição, o Genie Pitch fica bloqueado. Crie o Whisper com scripts/registrar_whisper.py (cerca de 30 minutos)"
-  echo "  e rode este instalador de novo (docs/04)."
-fi
+echo "  O admin do workspace precisa liberar EXECUTE em $MODEL_STT ao grupo account users (o install.sh lista; docs/04)."
 
 ENV="install/$APP_NAME.env"
 mkdir -p install
@@ -72,6 +73,7 @@ MODEL_FAST=$MODEL_FAST
 MODEL_STT=$MODEL_STT
 MODEL_STT_TIPO=$MODEL_STT_TIPO
 MODEL_TTS=$MODEL_TTS
+GENIE_ONE_WORKSPACE_ID=$GENIE_ONE_WORKSPACE_ID
 EOF
 echo
 echo "Arquivo de instalação: $ENV"
