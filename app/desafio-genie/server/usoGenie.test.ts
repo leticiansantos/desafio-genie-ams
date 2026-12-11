@@ -46,6 +46,23 @@ describe('tabelaSys', () => {
   });
 });
 
+describe('caches do not keep failures', () => {
+  it('custoMedioMes recomputes after a failure', async () => {
+    vi.spyOn(console, 'warn').mockImplementation(() => {});
+    request.mockResolvedValueOnce(falha('boom'));
+    await expect(mod.custoMedioMes('2026-12')).resolves.toBeNull();
+    request.mockResolvedValue({ status: { state: 'SUCCEEDED' }, result: { data_array: [['a@x.com', '10', '5']] } });
+    await expect(mod.custoMedioMes('2026-12')).resolves.toEqual({ usd: 2, consultas: 5 });
+  });
+
+  it('nomesWorkspace retries after a SCIM failure', async () => {
+    request.mockRejectedValueOnce(new Error('403'));
+    expect((await mod.nomesWorkspace()).size).toBe(0);
+    request.mockResolvedValueOnce({ Resources: [{ userName: 'A@x.com', displayName: 'Ana' }], totalResults: 1 });
+    expect((await mod.nomesWorkspace()).get('a@x.com')).toBe('Ana');
+  });
+});
+
 describe('semPermissaoMsg', () => {
   it('ignores SQL errors that merely echo SELECT', () => {
     expect(mod.semPermissaoMsg('[PARSE_SYNTAX_ERROR] Syntax error at or near FROM. SELECT a, FROM t')).toBe(false);

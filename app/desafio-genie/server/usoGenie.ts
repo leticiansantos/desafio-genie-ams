@@ -96,9 +96,10 @@ export function filtroWorkspaces(): string {
 
 /** Workspace users (display names) for the people who use Genie but are not in the app; cached for a day. */
 let nomesCache: { em: number; mapa: Map<string, string> } | null = null;
-async function nomesWorkspace(): Promise<Map<string, string>> {
+export async function nomesWorkspace(): Promise<Map<string, string>> {
   if (nomesCache && Date.now() - nomesCache.em < 86_400_000) return nomesCache.mapa;
   const mapa = new Map<string, string>();
+  let falhou = false;
   try {
     cliente ??= new WorkspaceClient({});
     for (let ini = 1; ini < 20_000; ini += 1000) {
@@ -107,8 +108,9 @@ async function nomesWorkspace(): Promise<Map<string, string>> {
       for (const u of r.Resources ?? []) if (u.userName && u.displayName) mapa.set(u.userName.toLowerCase(), u.displayName);
       if (!r.Resources?.length || ini + 1000 > (r.totalResults ?? 0)) break;
     }
-  } catch { /* no permission to list users: the e-mail is shown instead */ }
-  nomesCache = { em: Date.now(), mapa };
+  } catch { falhou = true; /* no permission to list users: the e-mail is shown instead */ }
+  // A failed listing is not cached: the next call tries again instead of showing e-mails for a day.
+  if (!falhou) nomesCache = { em: Date.now(), mapa };
   return mapa;
 }
 
@@ -264,11 +266,16 @@ const mediaCache = new Map<string, { em: number; v: Promise<{ usd: number; consu
 export function custoMedioMes(mes: string): Promise<{ usd: number; consultas: number } | null> {
   const c = mediaCache.get(mes);
   if (c && Date.now() - c.em < 3_600_000) return c.v;
-  const v = custoPorPessoa(mes).then((m) => {
+  const v: Promise<{ usd: number; consultas: number } | null> = custoPorPessoa(mes).then((m) => {
     let usd = 0; let consultas = 0;
     for (const x of m.values()) { usd += x.usd; consultas += x.consultas; }
     return consultas ? { usd: usd / consultas, consultas } : null;
-  }).catch((e: Error) => { console.warn('[custo] media do mes:', e.message.slice(0, 200)); return null; });
+  }).catch((e: Error) => {
+    console.warn('[custo] media do mes:', e.message.slice(0, 200));
+    // Do not keep the failure for an hour (only if the entry is still this promise).
+    if (mediaCache.get(mes)?.v === v) mediaCache.delete(mes);
+    return null;
+  });
   mediaCache.set(mes, { em: Date.now(), v });
   return v;
 }

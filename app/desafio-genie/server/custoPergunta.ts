@@ -30,14 +30,14 @@ const PRECO_REF: Record<string, number> = { serverless: 0.7, pro: 0.55, classic:
 export interface Taxa { usdHora: number; dbuHora: number; usdDbu: number; tamanho: string; tipo: string; fontePreco: 'lista' | 'referencia' }
 let taxaCache: { em: number; wh: string; taxa: Taxa } | null = null;
 
-/** Hourly rate of a warehouse, cached for 24 hours. */
+/** Hourly rate of a warehouse, cached for 24 hours when the list price was read. */
 export async function taxaWarehouse(wh: string): Promise<Taxa> {
   if (taxaCache && taxaCache.wh === wh && Date.now() - taxaCache.em < 86_400_000) return taxaCache.taxa;
   const w = await api<{ cluster_size?: string; enable_serverless_compute?: boolean; warehouse_type?: string; min_num_clusters?: number }>(`/api/2.0/sql/warehouses/${encodeURIComponent(wh)}`);
   const tamanho = w.cluster_size ?? 'Small';
   const tipo = w.enable_serverless_compute ? 'serverless' : w.warehouse_type === 'PRO' ? 'pro' : 'classic';
   const dbuHora = DBU_HORA[tamanho] ?? 12;
-  let usdDbu = PRECO_REF[tipo]; let fontePreco: Taxa['fontePreco'] = 'referencia';
+  let usdDbu = PRECO_REF[tipo]; let fontePreco: Taxa['fontePreco'] = 'referencia'; let leituraFalhou = false;
   try {
     const r = await sqlSp(`SELECT CAST(p.pricing.default AS DOUBLE) FROM system.billing.list_prices p
       WHERE p.currency_code = 'USD' AND p.price_end_time IS NULL AND p.sku_name = (
@@ -45,9 +45,10 @@ export async function taxaWarehouse(wh: string): Promise<Taxa> {
         ORDER BY usage_date DESC LIMIT 1) LIMIT 1`, [{ name: 'wh', value: wh }]);
     const v = Number(r[0]?.[0]);
     if (v > 0) { usdDbu = v; fontePreco = 'lista'; }
-  } catch { /* no grant on system.billing: keep the reference price */ }
+  } catch { leituraFalhou = true; /* no grant on system.billing: keep the reference price (for this call only) */ }
   const taxa = { usdHora: dbuHora * usdDbu, dbuHora, usdDbu, tamanho, tipo, fontePreco };
-  taxaCache = { em: Date.now(), wh, taxa };
+  // The fallback price is not cached: once the billing grant arrives the next call picks up the list price.
+  if (!leituraFalhou) taxaCache = { em: Date.now(), wh, taxa };
   return taxa;
 }
 
