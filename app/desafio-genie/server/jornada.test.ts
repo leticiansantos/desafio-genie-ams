@@ -91,3 +91,17 @@ describe('calendário da jornada', () => {
     expect(abrirPitchHoje('2027-02-10', { fase2Fim: '2027-01-27' }).fase2Fim).toBe('2027-02-10');
   });
 });
+
+import { diaExiste } from './jornada';
+describe('datas que existem no calendário', () => {
+  it('rejects days that do not exist (2026-02-31 would become 3 March)', () => {
+    expect(diaExiste('2026-02-28')).toBe(true);
+    expect(diaExiste('2028-02-29')).toBe(true);
+    expect(diaExiste('2026-02-29')).toBe(false);
+    expect(diaExiste('2026-02-31')).toBe(false);
+    expect(diaExiste('2026-13-01')).toBe(false);
+    expect(diaExiste('2026-1-01')).toBe(false);
+    expect(validarDatas({ fase1Fim: '2026-02-31', fase2Inicio: '2026-03-05', fase2Fim: '2026-03-20' })).toBe('Data inválida: fase1Fim');
+    expect(validarDatas({ fase1Fim: '2026-02-27', fase2Inicio: '2026-03-05', fase2Fim: '2026-03-20' })).toBeNull();
+  });
+});

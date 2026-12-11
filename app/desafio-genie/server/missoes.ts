@@ -8,7 +8,7 @@ import { medirConsultas } from './custoPergunta';
 import { avaliarPergunta } from '../shared/qualidadePergunta';
 import { idiomaDe, traduzirBadge, traduzirRespostas } from './textos';
 import { CASOS, CHAT_DADOS, DADOS_ABAS, DADOS_DDL, host as hostDados, rotasDados } from './genieOne';
-import { AREAS, bancaDaInstalacao, bancaVista, unidadeDaInstalacao, urlLogoUnidade, DATAS, JORNADA_DADOS, JORNADA_DDL, marcaDaInstalacao, programaDaMarca, rotasJornada, textosDaMarca, temFotoCamiseta, urlFotoCamiseta, urlAvatarBanca } from './jornada';
+import { AREAS, bancaDaInstalacao, bancaVista, unidadeDaInstalacao, urlLogoUnidade, DATAS, diaExiste, JORNADA_DADOS, JORNADA_DDL, marcaDaInstalacao, programaDaMarca, rotasJornada, textosDaMarca, temFotoCamiseta, urlFotoCamiseta, urlAvatarBanca } from './jornada';
 import { repetirAteConseguir } from './retentar';
 import { rotasPlanilha } from './planilha';
 import { AGENTE_ID, rotasAgente } from './agente';
@@ -1143,7 +1143,7 @@ export async function setupMissoes(kit: Kit) {
           atualizado_por = $6, atualizado_em = NOW(), versao = ${S}.missao_agenda.versao + 1`, [codigo, abre, fecha, modo, abrir, quem]);
     };
     const DIA = /^\d{4}-\d{2}-\d{2}$/;
-    const AgendaBody = z.object({ missoes: z.array(z.object({ codigo: z.string(), abre: z.string().regex(DIA), fecha: z.string().regex(DIA), modo: z.enum(['auto', 'manual']) })).min(1) });
+    const AgendaBody = z.object({ missoes: z.array(z.object({ codigo: z.string(), abre: z.string().regex(DIA).refine(diaExiste), fecha: z.string().regex(DIA).refine(diaExiste), modo: z.enum(['auto', 'manual']) })).min(1) });
     app.get('/api/admin/agenda', wrap(async (req, res) => {
       if (!guard(req, res)) return;
       await carregarAgenda(kit);

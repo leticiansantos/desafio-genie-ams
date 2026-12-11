@@ -99,9 +99,11 @@ type ChaveData = keyof typeof DATAS;
 export const MODO_TESTE = { ativo: false };
 const CHAVES: ChaveData[] = ['fase1Fim', 'fase2Inicio', 'fase2Fim'];
 const ISO = /^\d{4}-\d{2}-\d{2}$/;
+/** A real calendar day in YYYY-MM-DD (Date.parse alone turns 2026-02-31 into 3 March). */
+export const diaExiste = (d: string) => ISO.test(d) && !Number.isNaN(Date.parse(`${d}T12:00:00Z`)) && new Date(`${d}T12:00:00Z`).toISOString().slice(0, 10) === d;
 /** Dates in order: phase 1 ends before the pitch opens, and the pitch opens on or before it closes. Returns the problem or null. */
 export function validarDatas(d: Record<string, unknown>): string | null {
-  for (const k of CHAVES) if (typeof d[k] !== 'string' || !ISO.test(d[k]) || Number.isNaN(Date.parse(`${d[k]}T12:00:00Z`))) return `Data inválida: ${k}`;
+  for (const k of CHAVES) if (typeof d[k] !== 'string' || !diaExiste(d[k])) return `Data inválida: ${k}`;
   const x = d as Record<ChaveData, string>;
   if (!(x.fase1Fim < x.fase2Inicio)) return 'O fim da Fase 1 precisa ser antes da abertura do pitch.';
   if (!(x.fase2Inicio <= x.fase2Fim)) return 'A abertura do pitch precisa ser no mesmo dia ou antes do fim.';
