@@ -36,12 +36,28 @@ GENIE_ONE_WORKSPACE_ID="$(printf '%s' "${GENIE_ONE_WORKSPACE_ID:-}" | tr -d ' ')
 GENIE_USO_WORKSPACES="$(printf '%s' "${GENIE_USO_WORKSPACES:-}" | tr -d ' ')"
 { [ -z "$GENIE_USO_WORKSPACES" ] || [[ "$GENIE_USO_WORKSPACES" =~ ^[0-9]+(,[0-9]+)*$ ]]; } || { echo "GENIE_USO_WORKSPACES deve ter só ids numéricos separados por vírgula; recebido: '$GENIE_USO_WORKSPACES'." >&2; exit 1; }
 WS_VIEWS="${GENIE_USO_WORKSPACES:-$GENIE_ONE_WORKSPACE_ID}"
+# Values that go to the app: wrong ones stop here, before the (slow) build and the deploy.
+# Journey dates (AAAA-MM-DD, real calendar days); daily question limit: integer 0 to 1000 (0 = no limit); STT concurrency: 1 to 8 (empty = 2).
+for v in FASE1_FIM FASE2_INICIO FASE2_FIM; do
+  [ -z "${!v:-}" ] || py -c 'import sys,datetime; datetime.date.fromisoformat(sys.argv[1])' "${!v}" 2>/dev/null || { echo "$v deve ser uma data AAAA-MM-DD (recebido: ${!v})." >&2; exit 1; }
+done
+if [ -n "${LIMITE_PERGUNTAS_DIA:-}" ] && ! { [[ "$LIMITE_PERGUNTAS_DIA" =~ ^[0-9]{1,4}$ ]] && [ "$((10#$LIMITE_PERGUNTAS_DIA))" -le 1000 ]; }; then
+  echo "LIMITE_PERGUNTAS_DIA deve ser um inteiro de 0 a 1000 (recebido: $LIMITE_PERGUNTAS_DIA)." >&2; exit 1
+fi
+if [ -n "${STT_CONCORRENCIA:-}" ] && ! { [[ "$STT_CONCORRENCIA" =~ ^[1-8]$ ]]; }; then
+  echo "STT_CONCORRENCIA deve ser um inteiro de 1 a 8 (recebido: $STT_CONCORRENCIA); vazio usa 2." >&2; exit 1
+fi
 if [ "$YES" != "--yes" ]; then read -r -p "Continuar? [s/N] " r; [ "$r" = "s" ] || exit 1; fi
 # Whisper served in the workspace (accounts without Gemini): the endpoint must exist before the bundle points to it.
 if [ "${MODEL_STT_TIPO:-}" = "whisper" ] && [ -n "${MODEL_STT:-}" ] && ! db serving-endpoints get "$MODEL_STT" >/dev/null 2>&1; then
   echo "O endpoint de transcrição $MODEL_STT não existe neste workspace. Crie-o uma vez com scripts/registrar_whisper.py (ver docs/04-componentes-databricks.md) ou deixe MODEL_STT vazio." >&2
   exit 1
 fi
+# Each model endpoint is checked by name (the endpoint list leaves out the models hosted by Databricks); a wrong name would only fail inside the deploy.
+for v in MODEL_DEFAULT MODEL_FAST MODEL_TTS; do
+  n="$(printf '%s' "${!v:-}" | tr -d ' ')"
+  [ -z "$n" ] || db serving-endpoints get "$n" >/dev/null 2>&1 || { echo "$v=$n: o endpoint não existe neste workspace (ou o perfil não o enxerga). Corrija o nome no arquivo da instalação ou deixe vazio para desligar essa parte do app." >&2; exit 1; }
+done
 
 OUT="$(mktemp -d)"
 py "$ROOT/dados/gerar_dados.py" "$ROOT/$EMPRESA_JSON" "$OUT" "$FQ" >/dev/null
@@ -123,11 +139,7 @@ if [ -n "${CASOS_JSON:-}" ]; then
   py -c 'import json,sys; d=json.load(open(sys.argv[1], encoding="utf-8")); assert d.get("casos") and d.get("workshops"), "casos.json sem casos ou workshops"' "$CASOS_ARQ"
   cp "$CASOS_ARQ" "$STAGE/config/casos.json"; echo "Casos: $(py -c 'import json,sys; print(len(json.load(open(sys.argv[1], encoding="utf-8"))["casos"]))' "$CASOS_ARQ") casos de $(basename "$CASOS_ARQ")"
 fi
-# Limite diário de perguntas: inteiro de 0 a 1000 (0 = sem limite). Valor inválido para antes de publicar.
-if [ -n "${LIMITE_PERGUNTAS_DIA:-}" ] && ! { [[ "$LIMITE_PERGUNTAS_DIA" =~ ^[0-9]{1,4}$ ]] && [ "$((10#$LIMITE_PERGUNTAS_DIA))" -le 1000 ]; }; then
-  echo "LIMITE_PERGUNTAS_DIA deve ser um inteiro de 0 a 1000 (recebido: $LIMITE_PERGUNTAS_DIA)." >&2; exit 1
-fi
-GENIE_USO_DEMO="${GENIE_USO_DEMO:-}" GENIE_USO_WORKSPACES="${GENIE_USO_WORKSPACES:-}" WAREHOUSE_ID="$WAREHOUSE_ID" UC_SCHEMA="$FQ" UC_SCHEMA_SISTEMA="$FQS" APP_URL_ANTERIOR="$(state_get app_url)" SIMULACAO_PONTUA="${SIMULACAO_PONTUA:-}" MODEL_DEFAULT="${MODEL_DEFAULT:-}" MODEL_FAST="${MODEL_FAST:-}" PG_COPIAR_DE="${PG_COPIAR_DE:-}" SETUP_MODO="${SETUP_MODO:-}" PARTICIPANTES_GROUP="${PARTICIPANTES_GROUP:-}" MODEL_STT="${MODEL_STT:-}" MODEL_STT_TIPO="${MODEL_STT_TIPO:-}" MODEL_TTS="${MODEL_TTS:-}" CHAT_DADOS="${CHAT_DADOS:-}" DADOS_ABAS="${DADOS_ABAS:-}" JORNADA="${JORNADA:-}" MARCA_COR="${MARCA_COR:-}" GENIE_GERAL_SPACE_ID="${GENIE_GERAL_SPACE_ID:-}" MODELO_SUGESTOES="${MODELO_SUGESTOES:-}" GENIE_ONE_WORKSPACE_ID="${GENIE_ONE_WORKSPACE_ID:-}" CUSTO_VISIVEL="${CUSTO_VISIVEL:-}" MOEDA_PADRAO="${MOEDA_PADRAO:-}" LIMITE_PERGUNTAS_DIA="${LIMITE_PERGUNTAS_DIA:-}" \
+GENIE_USO_DEMO="${GENIE_USO_DEMO:-}" GENIE_USO_WORKSPACES="${GENIE_USO_WORKSPACES:-}" WAREHOUSE_ID="$WAREHOUSE_ID" UC_SCHEMA="$FQ" UC_SCHEMA_SISTEMA="$FQS" APP_URL_ANTERIOR="$(state_get app_url)" SIMULACAO_PONTUA="${SIMULACAO_PONTUA:-}" MODEL_DEFAULT="${MODEL_DEFAULT:-}" MODEL_FAST="${MODEL_FAST:-}" PG_COPIAR_DE="${PG_COPIAR_DE:-}" SETUP_MODO="${SETUP_MODO:-}" PARTICIPANTES_GROUP="${PARTICIPANTES_GROUP:-}" MODEL_STT="${MODEL_STT:-}" MODEL_STT_TIPO="${MODEL_STT_TIPO:-}" MODEL_TTS="${MODEL_TTS:-}" CHAT_DADOS="${CHAT_DADOS:-}" DADOS_ABAS="${DADOS_ABAS:-}" JORNADA="${JORNADA:-}" MARCA_COR="${MARCA_COR:-}" GENIE_GERAL_SPACE_ID="${GENIE_GERAL_SPACE_ID:-}" MODELO_SUGESTOES="${MODELO_SUGESTOES:-}" GENIE_ONE_WORKSPACE_ID="${GENIE_ONE_WORKSPACE_ID:-}" CUSTO_VISIVEL="${CUSTO_VISIVEL:-}" MOEDA_PADRAO="${MOEDA_PADRAO:-}" LIMITE_PERGUNTAS_DIA="${LIMITE_PERGUNTAS_DIA:-}" FASE1_FIM="${FASE1_FIM:-}" FASE2_INICIO="${FASE2_INICIO:-}" FASE2_FIM="${FASE2_FIM:-}" STT_CONCORRENCIA="${STT_CONCORRENCIA:-}" \
 py - "$STAGE" "$APP_NAME" "$HOST" "$BRANCH" "$DATABASE" "$SPACE_ID" "$PG_SCHEMA" "${EMBAIXADORES:-}" <<'PYEOF'
 import sys, re, json, os
 stage, app, host, branch, database, space, pg, emb = sys.argv[1:9]
@@ -158,6 +170,8 @@ for k, var in modelos.items():
             env_modelos += f"  - name: DATABRICKS_SERVING_ENDPOINT_STT_TIPO\n    value: \"{os.environ['MODEL_STT_TIPO'].strip()}\"\n"
     else:
         y = re.sub(rf"[ \t]*# >>> model:{k}.*?# <<< model:{k}[^\n]*\n", "", y, flags=re.S)
+if os.environ.get("STT_CONCORRENCIA", "").strip():
+    env_modelos += f"  - name: STT_CONCORRENCIA\n    value: \"{os.environ['STT_CONCORRENCIA'].strip()}\"\n"
 assert "__MODEL_" not in y, "modelo sem nome no databricks.yml"
 # Experiment "Pergunte aos seus dados" (CHAT_DADOS=1): Genie One MCP (ai-gateway) and the data map (sql), both with the person's login.
 chat_dados = os.environ.get("CHAT_DADOS") == "1"
@@ -165,7 +179,7 @@ if chat_dados:
     assert "      user_api_scopes:\n        - genie\n" in y, "databricks.yml sem user_api_scopes genie"
     y = y.replace("      user_api_scopes:\n        - genie\n", "      user_api_scopes:\n        - genie\n        - ai-gateway\n        - sql\n" + ("        - files\n" if os.environ.get("JORNADA") == "dados" else ""), 1)
     env_modelos += "  - name: CHAT_DADOS\n    value: \"1\"\n"
-    for var in ("JORNADA", "MARCA_COR", "GENIE_GERAL_SPACE_ID", "MODELO_SUGESTOES", "CUSTO_VISIVEL", "MOEDA_PADRAO", "LIMITE_PERGUNTAS_DIA"):
+    for var in ("JORNADA", "MARCA_COR", "GENIE_GERAL_SPACE_ID", "MODELO_SUGESTOES", "CUSTO_VISIVEL", "MOEDA_PADRAO", "LIMITE_PERGUNTAS_DIA", "FASE1_FIM", "FASE2_INICIO", "FASE2_FIM"):
         if os.environ.get(var, "").strip():
             env_modelos += f"  - name: {var}\n    value: \"" + os.environ[var].strip() + "\"\n"
     if os.environ.get("DADOS_ABAS", "").strip():
