@@ -17,6 +17,9 @@ FQS="${FQ}_sistema"
 STATE_DIR="$ROOT/install/.estado"; mkdir -p "$STATE_DIR"
 STATE="$STATE_DIR/$(basename "$ENV_FILE" .env).json"
 db() { databricks "$@" --profile "$PROFILE"; }
+# What the installer could not do (no privilege, user missing...): collected and listed at the end with the exact commands.
+PENDENTE=()
+pend() { PENDENTE+=("$1"); }
 py() { python3 -I "$@"; }
 state_get() { [ -f "$STATE" ] && py -c 'import json,sys; print(json.load(open(sys.argv[1])).get(sys.argv[2],""))' "$STATE" "$1" || true; }
 state_set() { py -c 'import json,sys,os; p=sys.argv[1]; d=json.load(open(p)) if os.path.exists(p) else {}; d[sys.argv[2]]=sys.argv[3]; json.dump(d,open(p,"w"),indent=1)' "$STATE" "$1" "$2"; }
@@ -25,6 +28,14 @@ HOST="$(db auth describe -o json | py -c 'import json,sys; print(json.load(sys.s
 echo "Workspace: $HOST"
 echo "Empresa: $(py -c 'import json,sys; print(json.load(open(sys.argv[1]))["empresa"])' "$ROOT/$EMPRESA_JSON")"
 echo "Destino: $FQ · app $APP_NAME · Lakebase $LAKEBASE_PROJECT · grupo ${PARTICIPANTES_GROUP:-(nenhum)}"
+# Workspace ids of the system views: GENIE_ONE_WORKSPACE_ID (numeric; on Azure it can come from the host adb-<id>.<n>.azuredatabricks.net)
+# and, when set, GENIE_USO_WORKSPACES (numbers separated by commas). The views only expose rows of these workspaces.
+GENIE_ONE_WORKSPACE_ID="$(printf '%s' "${GENIE_ONE_WORKSPACE_ID:-}" | tr -d ' ')"
+[ -n "$GENIE_ONE_WORKSPACE_ID" ] || GENIE_ONE_WORKSPACE_ID="$(printf '%s' "$HOST" | sed -nE 's#^https?://adb-([0-9]+)\.[0-9]+\.azuredatabricks\.net$#\1#p')"
+[[ "$GENIE_ONE_WORKSPACE_ID" =~ ^[0-9]+$ ]] || { echo "GENIE_ONE_WORKSPACE_ID precisa ser o id numérico do workspace (o \"o=\" da URL); recebido: '${GENIE_ONE_WORKSPACE_ID}'. Preencha no arquivo da instalação." >&2; exit 1; }
+GENIE_USO_WORKSPACES="$(printf '%s' "${GENIE_USO_WORKSPACES:-}" | tr -d ' ')"
+{ [ -z "$GENIE_USO_WORKSPACES" ] || [[ "$GENIE_USO_WORKSPACES" =~ ^[0-9]+(,[0-9]+)*$ ]]; } || { echo "GENIE_USO_WORKSPACES deve ter só ids numéricos separados por vírgula; recebido: '$GENIE_USO_WORKSPACES'." >&2; exit 1; }
+WS_VIEWS="${GENIE_USO_WORKSPACES:-$GENIE_ONE_WORKSPACE_ID}"
 if [ "$YES" != "--yes" ]; then read -r -p "Continuar? [s/N] " r; [ "$r" = "s" ] || exit 1; fi
 # Whisper served in the workspace (accounts without Gemini): the endpoint must exist before the bundle points to it.
 if [ "${MODEL_STT_TIPO:-}" = "whisper" ] && [ -n "${MODEL_STT:-}" ] && ! db serving-endpoints get "$MODEL_STT" >/dev/null 2>&1; then
@@ -208,74 +219,116 @@ if [ -n "$SP_ID" ]; then
     # The wizard creates and replaces the industry tables: the app gets every privilege on the schema and manages the program Genie.
     printf "GRANT USE CATALOG ON CATALOG %s TO \`%s\`;\nGRANT ALL PRIVILEGES ON SCHEMA %s TO \`%s\`;\n" "$CATALOG" "$SP_ID" "$FQ" "$SP_ID" > "$OUT/grants_app.sql"
     db api patch "/api/2.0/permissions/genie/$SPACE_ID" --json "{\"access_control_list\":[{\"service_principal_name\":\"$SP_ID\",\"permission_level\":\"CAN_MANAGE\"}]}" >/dev/null \
-      && echo "App: gerencia o Genie do programa (CAN MANAGE)" || echo "Aviso: não foi possível dar CAN MANAGE no Genie ao app; o wizard não vai conseguir atualizar o Genie." >&2
+      && echo "App: gerencia o Genie do programa (CAN MANAGE)" \
+      || pend "Admin do workspace: dar CAN_MANAGE ao app (service principal $SP_ID) no Genie $SPACE_ID; sem isso o wizard não atualiza o Genie do programa."
+    DESC_APP="cria as tabelas do setor em $FQ (wizard)"
+  elif [ "${JORNADA:-}" = "dados" ]; then
+    # "Seus dados" install: there is no mission calendar table in the program schema, so no MODIFY on it.
+    printf "GRANT USE CATALOG ON CATALOG %s TO \`%s\`;\nGRANT USE SCHEMA ON SCHEMA %s TO \`%s\`;\n" "$CATALOG" "$SP_ID" "$FQ" "$SP_ID" > "$OUT/grants_app.sql"
+    DESC_APP="usa o schema $FQ"
   else
-  printf "GRANT USE CATALOG ON CATALOG %s TO \`%s\`;\nGRANT USE SCHEMA ON SCHEMA %s TO \`%s\`;\nGRANT SELECT, MODIFY ON TABLE %s.calendario_missoes TO \`%s\`;\n" "$CATALOG" "$SP_ID" "$FQ" "$SP_ID" "$FQ" "$SP_ID" > "$OUT/grants_app.sql"
+    printf "GRANT USE CATALOG ON CATALOG %s TO \`%s\`;\nGRANT USE SCHEMA ON SCHEMA %s TO \`%s\`;\nGRANT SELECT, MODIFY ON TABLE %s.calendario_missoes TO \`%s\`;\n" "$CATALOG" "$SP_ID" "$FQ" "$SP_ID" "$FQ" "$SP_ID" > "$OUT/grants_app.sql"
+    DESC_APP="pode atualizar $FQ.calendario_missoes"
   fi
-  py "$ROOT/scripts/run_sql.py" "$PROFILE" "$WAREHOUSE_ID" "$OUT/grants_app.sql" >/dev/null && echo "App: $( [ "${SETUP_MODO:-}" = "wizard" ] && echo "cria as tabelas do setor em $FQ (wizard)" || echo "pode atualizar $FQ.calendario_missoes" )" || echo "Aviso: não foi possível dar ao app acesso ao calendário no UC; datas mudadas no app não chegam ao Genie do programa." >&2
+  if py "$ROOT/scripts/run_sql.py" "$PROFILE" "$WAREHOUSE_ID" "$OUT/grants_app.sql" >/dev/null; then echo "App: $DESC_APP"
+  else pend "Dono do catálogo (o app não consegue usar o schema do programa):
+$(cat "$OUT/grants_app.sql")"; fi
   # "Esta pergunta" card: the app reads the Genie queries each person runs on the warehouse (Query History API needs CAN MONITOR).
   db api patch "/api/2.0/permissions/warehouses/$WAREHOUSE_ID" --json "{\"access_control_list\":[{\"service_principal_name\":\"$SP_ID\",\"permission_level\":\"CAN_MONITOR\"}]}" >/dev/null \
     && echo "App: vê as consultas do Genie no warehouse (CAN MONITOR), para o custo de cada pergunta" \
-    || echo "Aviso: não foi possível dar CAN MONITOR no warehouse ao app; o custo de cada pergunta fica indisponível." >&2
-  # "Uso do Genie" tab: the app reads who used Genie in the month from the system tables (needs a metastore admin).
-  printf "GRANT USE CATALOG ON CATALOG system TO \`%s\`;\nGRANT USE SCHEMA ON SCHEMA system.billing TO \`%s\`;\nGRANT USE SCHEMA ON SCHEMA system.access TO \`%s\`;\nGRANT USE SCHEMA ON SCHEMA system.query TO \`%s\`;\nGRANT SELECT ON TABLE system.billing.usage TO \`%s\`;\nGRANT SELECT ON TABLE system.billing.list_prices TO \`%s\`;\nGRANT SELECT ON TABLE system.access.audit TO \`%s\`;\nGRANT SELECT ON TABLE system.query.history TO \`%s\`;\n" "$SP_ID" "$SP_ID" "$SP_ID" "$SP_ID" "$SP_ID" "$SP_ID" "$SP_ID" "$SP_ID" > "$OUT/grants_sistema.sql"
-  py "$ROOT/scripts/run_sql.py" "$PROFILE" "$WAREHOUSE_ID" "$OUT/grants_sistema.sql" >/dev/null && echo "App: pode ler system.billing (uso e preços), system.access.audit e system.query.history (abas Uso do Genie e Perfis e custo)" \
-    || { echo "Aviso: sem acesso às tabelas de sistema. Peça ao admin do metastore para rodar:" >&2; cat "$OUT/grants_sistema.sql" >&2; }
-  # Least privilege: two filtered views in the app schema (Genie question events; query metrics without the SQL text). The app
-  # reads them instead of the whole audit log and query history, and the direct SELECT on those two tables is revoked.
-  cat > "$OUT/views_sistema.sql" <<SQL
-CREATE SCHEMA IF NOT EXISTS $FQS COMMENT 'Desafio Genie: views filtradas das tabelas de sistema, lidas só pelo app (nunca pelos participantes)';
-CREATE OR REPLACE VIEW $FQS.sys_genie_audit COMMENT 'Desafio Genie: só eventos de pergunta ao Genie (sem o resto do log de auditoria)' AS
-  SELECT event_date, event_time, workspace_id, action_name, response, user_identity, try_element_at(request_params, 'space_id') AS genie_space_id FROM system.access.audit
-  WHERE action_name IN ('genieStartConversationMessage', 'genieCreateConversationMessage', 'createConversationMessage', 'regenerateConversationMessage', 'createGenieChatResponse');
-CREATE OR REPLACE VIEW $FQS.sys_query_metricas COMMENT 'Desafio Genie: métricas das consultas, sem o texto do SQL' AS
-  SELECT statement_id, start_time, workspace_id, compute, executed_by, total_duration_ms, query_source, client_application FROM system.query.history;
-GRANT USE SCHEMA ON SCHEMA $FQS TO \`$SP_ID\`;
-GRANT SELECT ON VIEW $FQS.sys_genie_audit TO \`$SP_ID\`;
-GRANT SELECT ON VIEW $FQS.sys_query_metricas TO \`$SP_ID\`;
+    || pend "Admin do workspace: dar CAN_MONITOR ao app (service principal $SP_ID) no warehouse $WAREHOUSE_ID; sem isso o custo de cada pergunta fica indisponível."
+  # Least privilege: the app reads only four minimal views of the system tables (these workspaces only; Genie question events, query
+  # metrics without the SQL text, Genie and warehouse usage, USD list prices), in a schema apart from the participants' one. The app
+  # gets no grant on any system table. The views run with their owner's privileges, so whoever creates them needs SELECT on the
+  # system tables (a metastore admin). They keep the column structure of the system tables, so the app queries only swap the name.
+  cat > "$OUT/views_criar.sql" <<SQL
+CREATE SCHEMA IF NOT EXISTS $FQS COMMENT 'Desafio Genie: views mínimas das tabelas de sistema, lidas só pelo app (nunca pelos participantes)';
+CREATE OR REPLACE VIEW $FQS.sys_genie_audit COMMENT 'Desafio Genie: só as perguntas ao Genie nestes workspaces (quem, quando, sala, status)' AS
+  SELECT event_date, event_time, workspace_id, action_name, named_struct('status_code', response.status_code) AS response,
+    named_struct('email', user_identity.email) AS user_identity, try_element_at(request_params, 'space_id') AS genie_space_id
+  FROM system.access.audit WHERE workspace_id IN ($WS_VIEWS)
+  AND action_name IN ('genieStartConversationMessage', 'genieCreateConversationMessage', 'createConversationMessage', 'regenerateConversationMessage', 'createGenieChatResponse');
+CREATE OR REPLACE VIEW $FQS.sys_query_metricas COMMENT 'Desafio Genie: tempo das consultas nos warehouses destes workspaces, sem o texto do SQL (a pessoa só nas consultas do Genie)' AS
+  SELECT statement_id, start_time, workspace_id, named_struct('warehouse_id', compute.warehouse_id) AS compute,
+    CASE WHEN (query_source.genie_space_id IS NOT NULL OR client_application IN ('DatabricksGenie', 'Databricks SQL Genie Space')) THEN executed_by END AS executed_by,
+    total_duration_ms, named_struct('genie_space_id', query_source.genie_space_id) AS query_source, client_application
+  FROM system.query.history WHERE workspace_id IN ($WS_VIEWS) AND compute.warehouse_id IS NOT NULL;
+CREATE OR REPLACE VIEW $FQS.sys_billing_uso COMMENT 'Desafio Genie: uso do Genie One e dos Genie Agents (por pessoa) e dos warehouses destes workspaces' AS
+  SELECT usage_date, usage_start_time, workspace_id, billing_origin_product, sku_name, usage_quantity,
+    named_struct('run_as', CASE WHEN billing_origin_product = 'GENIE' THEN identity_metadata.run_as END) AS identity_metadata,
+    named_struct('warehouse_id', usage_metadata.warehouse_id, 'genie', named_struct('surface', usage_metadata.genie.surface, 'channel', usage_metadata.genie.channel)) AS usage_metadata
+  FROM system.billing.usage WHERE workspace_id IN ($WS_VIEWS)
+  AND ((billing_origin_product = 'GENIE' AND usage_metadata.genie.surface IN ('GENIE_ONE', 'GENIE_AGENTS')) OR usage_metadata.warehouse_id IS NOT NULL);
+CREATE OR REPLACE VIEW $FQS.sys_billing_precos COMMENT 'Desafio Genie: preços de tabela em dólar (públicos)' AS
+  SELECT sku_name, currency_code, named_struct('default', pricing.default) AS pricing, price_start_time, price_end_time
+  FROM system.billing.list_prices WHERE currency_code = 'USD';
 DROP VIEW IF EXISTS $FQ.sys_genie_audit;
 DROP VIEW IF EXISTS $FQ.sys_query_metricas;
 SQL
-  if py "$ROOT/scripts/run_sql.py" "$PROFILE" "$WAREHOUSE_ID" "$OUT/views_sistema.sql" >/dev/null; then
-    printf "REVOKE SELECT ON TABLE system.access.audit FROM \`%s\`;\nREVOKE SELECT ON TABLE system.query.history FROM \`%s\`;\n" "$SP_ID" "$SP_ID" > "$OUT/revoke_sistema.sql"
-    py "$ROOT/scripts/run_sql.py" "$PROFILE" "$WAREHOUSE_ID" "$OUT/revoke_sistema.sql" >/dev/null \
-      && echo "App: lê só as views filtradas $FQS.sys_genie_audit e $FQS.sys_query_metricas, fora do schema dos participantes (sem acesso direto a system.access.audit e system.query.history)" \
-      || { echo "Aviso: views criadas (o app já lê só elas), mas revogar o acesso direto às tabelas de sistema pede um admin da conta/metastore. Peça para rodar:" >&2; cat "$OUT/revoke_sistema.sql" >&2; }
+  cat > "$OUT/views_grants.sql" <<SQL
+GRANT USE SCHEMA ON SCHEMA $FQS TO \`$SP_ID\`;
+GRANT SELECT ON VIEW $FQS.sys_genie_audit TO \`$SP_ID\`;
+GRANT SELECT ON VIEW $FQS.sys_query_metricas TO \`$SP_ID\`;
+GRANT SELECT ON VIEW $FQS.sys_billing_uso TO \`$SP_ID\`;
+GRANT SELECT ON VIEW $FQS.sys_billing_precos TO \`$SP_ID\`;
+SQL
+  if py "$ROOT/scripts/run_sql.py" "$PROFILE" "$WAREHOUSE_ID" "$OUT/views_criar.sql" >/dev/null && py "$ROOT/scripts/run_sql.py" "$PROFILE" "$WAREHOUSE_ID" "$OUT/views_grants.sql" >/dev/null; then
+    echo "App: lê só as 4 views mínimas de $FQS (sem acesso a tabelas de sistema)"
   else
-    echo "Aviso: não consegui criar as views filtradas; o app continua lendo as tabelas de sistema." >&2
+    pend "Admin do metastore (quem tem SELECT em system.access.audit, system.query.history, system.billing.usage e system.billing.list_prices). As abas Uso do Genie e Perfis e custo e o custo por pergunta ficam sem dados até as views existirem; o app não recebe acesso direto a tabelas de sistema:
+$(cat "$OUT/views_criar.sql" "$OUT/views_grants.sql")"
   fi
+  # A direct SELECT left by an older install is revoked (tolerant: it asks for a metastore admin when the installer is not one).
+  printf "REVOKE SELECT ON TABLE system.access.audit FROM \`%s\`;\nREVOKE SELECT ON TABLE system.query.history FROM \`%s\`;\nREVOKE SELECT ON TABLE system.billing.usage FROM \`%s\`;\nREVOKE SELECT ON TABLE system.billing.list_prices FROM \`%s\`;\n" "$SP_ID" "$SP_ID" "$SP_ID" "$SP_ID" > "$OUT/revoke_sistema.sql"
+  py "$ROOT/scripts/run_sql.py" "$PROFILE" "$WAREHOUSE_ID" "$OUT/revoke_sistema.sql" >/dev/null \
+    || pend "Admin da conta ou do metastore (revogar acesso direto antigo do app às tabelas de sistema):
+$(cat "$OUT/revoke_sistema.sql")"
+else
+  pend "Não achei o service principal do app $APP_NAME: confira o app e rode ./install.sh de novo para conceder os acessos dele."
 fi
+# ACL of the workspace (genie, warehouse, app): a failure becomes a pending item with the exact change, never stops the install.
+acl() { # <objeto> <nivel> <group_name|user_name> <principal>
+  db api patch "/api/2.0/permissions/$1" --json "{\"access_control_list\":[{\"$3\":\"$4\",\"permission_level\":\"$2\"}]}" >/dev/null \
+    || { pend "Admin do workspace: dar $2 em $1 para $4 (confira se o grupo ou usuário existe no workspace)."; return 0; }
+}
 if [ -n "${PARTICIPANTES_GROUP:-}" ]; then
   printf "GRANT USE CATALOG ON CATALOG %s TO \`%s\`;\nGRANT USE SCHEMA, SELECT ON SCHEMA %s TO \`%s\`;\n" "$CATALOG" "$PARTICIPANTES_GROUP" "$FQ" "$PARTICIPANTES_GROUP" > "$OUT/grants.sql"
-  py "$ROOT/scripts/run_sql.py" "$PROFILE" "$WAREHOUSE_ID" "$OUT/grants.sql" >/dev/null
-  acl() { db api patch "/api/2.0/permissions/$1" --json "{\"access_control_list\":[{\"group_name\":\"$PARTICIPANTES_GROUP\",\"permission_level\":\"$2\"}]}" >/dev/null; }
-  acl "genie/$SPACE_ID" CAN_RUN
-  acl "warehouses/$WAREHOUSE_ID" CAN_USE
-  acl "apps/$APP_NAME" CAN_USE
-  echo "Grupo $PARTICIPANTES_GROUP: app (CAN USE), Genie (CAN RUN), warehouse (CAN USE), SELECT no schema"
+  py "$ROOT/scripts/run_sql.py" "$PROFILE" "$WAREHOUSE_ID" "$OUT/grants.sql" >/dev/null \
+    || pend "Dono do catálogo (o grupo $PARTICIPANTES_GROUP não lê o schema do programa):
+$(cat "$OUT/grants.sql")"
+  acl "genie/$SPACE_ID" CAN_RUN group_name "$PARTICIPANTES_GROUP"
+  acl "warehouses/$WAREHOUSE_ID" CAN_USE group_name "$PARTICIPANTES_GROUP"
+  acl "apps/$APP_NAME" CAN_USE group_name "$PARTICIPANTES_GROUP"
+  echo "Grupo $PARTICIPANTES_GROUP: app (CAN USE), Genie (CAN RUN), warehouse (CAN USE), SELECT no schema (o que falhou está nas pendências)"
 else
   echo "Sem PARTICIPANTES_GROUP: compartilhe o app, o Genie e o warehouse manualmente."
 fi
 # The fixed ambassadors always get the app (and the Genie and warehouse it uses), with or without the group.
 for e in $(printf '%s' "${EMBAIXADORES:-}" | tr ',' ' '); do
-  for alvo in "apps/$APP_NAME CAN_USE" "genie/$SPACE_ID CAN_RUN" "warehouses/$WAREHOUSE_ID CAN_USE"; do
-    set -- $alvo
-    db api patch "/api/2.0/permissions/$1" --json "{\"access_control_list\":[{\"user_name\":\"$e\",\"permission_level\":\"$2\"}]}" >/dev/null \
-      || echo "Aviso: não foi possível dar $2 em $1 para $e (confira se o usuário existe no workspace)." >&2
-  done
-  echo "Embaixador $e: app, Genie e warehouse"
+  acl "apps/$APP_NAME" CAN_USE user_name "$e"
+  acl "genie/$SPACE_ID" CAN_RUN user_name "$e"
+  acl "warehouses/$WAREHOUSE_ID" CAN_USE user_name "$e"
+  echo "Embaixador $e: app, Genie e warehouse (o que falhou está nas pendências)"
 done
 
 echo "== 6. Lembrete"
 if [ -n "${DESTINO_ALERTA:-}" ] && [ -z "$(state_get alert_id)" ]; then
   if [ "${JORNADA:-}" = "dados" ]; then
-    ALERT_ID="$(py "$ROOT/lembretes/criar_alerta_jornada.py" "$PROFILE" "$WAREHOUSE_ID" "$APP_URL" "$DESTINO_ALERTA" ${FASE1_FIM:-2026-12-24} ${FASE2_INICIO:-2027-01-05} ${FASE2_FIM:-2027-01-27})"
+    ALERT_CMD=("$ROOT/lembretes/criar_alerta_jornada.py" "$PROFILE" "$WAREHOUSE_ID" "$APP_URL" "$DESTINO_ALERTA" "${FASE1_FIM:-2026-12-24}" "${FASE2_INICIO:-2027-01-05}" "${FASE2_FIM:-2027-01-27}")
   else
-    ALERT_ID="$(py "$ROOT/lembretes/criar_alerta.py" "$PROFILE" "$WAREHOUSE_ID" "$FQ" "$APP_URL" "$DESTINO_ALERTA")"
+    ALERT_CMD=("$ROOT/lembretes/criar_alerta.py" "$PROFILE" "$WAREHOUSE_ID" "$FQ" "$APP_URL" "$DESTINO_ALERTA")
   fi
-  state_set alert_id "$ALERT_ID"; echo "alerta=$ALERT_ID"
+  # A failure here (invalid destination, no permission) is a pending item: the install is otherwise complete.
+  if ALERT_ID="$(py "${ALERT_CMD[@]}")" && [ -n "$ALERT_ID" ]; then state_set alert_id "$ALERT_ID"; echo "alerta=$ALERT_ID"
+  else pend "Quem instala: o alerta de prazos não foi criado (confira DESTINO_ALERTA=$DESTINO_ALERTA e o perfil). Corrija e rode ./install.sh de novo: ele cria só o que falta."; fi
 else
   echo "Alerta: $( [ -n "$(state_get alert_id)" ] && echo "já existe ($(state_get alert_id))" || echo "não configurado")"
 fi
 rm -rf "$OUT"
-echo "Pronto. App: $APP_URL"
+if [ "${#PENDENTE[@]}" -eq 0 ]; then
+  echo "Pronto. App: $APP_URL"
+else
+  echo "Pronto com ${#PENDENTE[@]} pendência(s). App: $APP_URL" >&2
+  echo "== Pendências (peça a quem tem o acesso; depois rode ./install.sh de novo, ele é idempotente)" >&2
+  n=0; for x in "${PENDENTE[@]}"; do n=$((n + 1)); printf '%s) %s\n' "$n" "$x" >&2; done
+fi
