@@ -166,8 +166,12 @@ export function PitchPage() {
 
   // Leaving the page mid-pitch closes the microphone and the screen share.
   useEffect(() => () => {
-    window.clearInterval(timer.current); grav.current?.fechar(); tela.current?.fechar(); speaker.current?.stop();
-    if (id.current && faseRef.current !== 'resultado' && faseRef.current !== 'preparar') navigator.sendBeacon(`/api/pitch/${id.current}/cancelar`);
+    // The phase is reset before the speaker stops: stop() reports "not speaking" at once and would start the clock again.
+    const emAndamento = id.current && faseRef.current !== 'resultado' && faseRef.current !== 'preparar';
+    faseRef.current = 'preparar';
+    speaker.current?.stop();
+    window.clearInterval(timer.current); grav.current?.fechar(); tela.current?.fechar();
+    if (emAndamento) navigator.sendBeacon(`/api/pitch/${id.current}/cancelar`);
   }, []);
 
   const enviarTela = useCallback(() => {
@@ -291,10 +295,13 @@ export function PitchPage() {
   /** Leave the room mid-pitch: nothing is evaluated and the attempt does not count. */
   const cancelar = () => {
     if (!window.confirm(t('pitch.sairConfirmar'))) return;
+    // Before the speaker stops: stop() reports "not speaking" at once and would start the clock again.
+    faseRef.current = 'preparar';
+    speaker.current?.stop();
     window.clearInterval(timer.current);
-    speaker.current?.stop(); grav.current?.fechar(); pararTela();
+    grav.current?.fechar(); pararTela();
     if (id.current) void post(`/api/pitch/${id.current}/cancelar`, {});
-    id.current = null; faseRef.current = 'preparar';
+    id.current = null;
     setFase('preparar'); setRestante(cfg?.duracaoMax ?? 300); setLegenda([]);
   };
 
