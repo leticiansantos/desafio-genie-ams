@@ -73,7 +73,8 @@ const escolhida = new Map<string, Promise<string>>();
  * any other probe failure (grant not given yet, cold warehouse timeout, 429) is rethrown and never cached, so the caller
  * reports permissao/falha for this call and the next call probes again.
  */
-const VIEW_AUSENTE = /NOT_FOUND/; // TABLE_OR_VIEW_NOT_FOUND, SCHEMA_NOT_FOUND or a plain NOT_FOUND error code
+// Only Unity Catalog's answers for a missing view or schema: a warehouse or endpoint NOT_FOUND is a real failure.
+const VIEW_AUSENTE = /(TABLE_OR_VIEW|SCHEMA)_NOT_FOUND/;
 export function tabelaSys(view: string, sistema: string): Promise<string> {
   const c = escolhida.get(view);
   if (c) return c;

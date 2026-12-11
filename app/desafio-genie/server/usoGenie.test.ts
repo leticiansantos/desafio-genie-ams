@@ -24,6 +24,11 @@ describe('tabelaSys', () => {
     expect(request).toHaveBeenCalledTimes(2);
   });
 
+  it('does not fall back on a NOT_FOUND that is not about the view (warehouse gone)', async () => {
+    request.mockResolvedValue(falha('[NOT_FOUND] SQL warehouse abc123 does not exist'));
+    await expect(mod.sysPrecos()).rejects.toThrow(/warehouse/);
+  });
+
   it('falls back to the system table (cached) only when the views are really absent', async () => {
     request.mockResolvedValue(falha('[TABLE_OR_VIEW_NOT_FOUND] The table or view `cat`.`x`.`sys_query_metricas` cannot be found'));
     await expect(mod.sysQuery()).resolves.toBe('system.query.history');
