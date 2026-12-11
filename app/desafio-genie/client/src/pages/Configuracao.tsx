@@ -56,8 +56,11 @@ export function ConfiguracaoPage() {
   // While the setup runs on the server, follow the progress every 2 s.
   useEffect(() => {
     if (!prog || prog.concluido || prog.erro) return;
+    let falhas = 0;
     const t = window.setInterval(() => {
-      getJson('/api/admin/setup/progresso', ProgressoResp).then((r) => { setProg(r.progresso); if (r.concluido) recarregar(); }).catch(() => undefined);
+      getJson('/api/admin/setup/progresso', ProgressoResp).then((r) => { falhas = 0; setProg(r.progresso); if (r.concluido) recarregar(); })
+        // Several failures in a row: stop the spinner and say so, instead of "configuring" forever.
+        .catch((e: Error) => { if (++falhas >= 5) setProg({ ...prog, erro: `sem resposta do servidor (${e.message})` }); });
     }, 2000);
     return () => window.clearInterval(t);
   }, [prog, recarregar]);
