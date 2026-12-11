@@ -199,7 +199,9 @@ export const JORNADA_DDL = (S: string) => [
 
 interface Ctx {
   q: (text: string, params?: unknown[]) => Promise<{ rows: Record<string, unknown>[] }>;
-  S: string; userOf: (req: Request) => string; hoje: (req: Request) => string; isEmbaixador: (email: string) => boolean;
+  S: string; userOf: (req: Request) => string; hoje: (req: Request) => string;
+  /** The date that counts for writes: an ambassador's simulated ?hoje= only changes what is shown (see hojeVale in missoes.ts). */
+  hojeVale: (req: Request) => string; isEmbaixador: (email: string) => boolean;
   idiomaDe?: (req: Request) => Idioma;
   wrap: (fn: (req: Request, res: Response) => Promise<void>) => (req: Request, res: Response) => Promise<void>;
 }
@@ -215,7 +217,7 @@ export const InscricaoSchema = z.object({
   ganho: GanhoSchema,
 });
 
-export function rotasJornada(app: Application, { q, S, userOf, hoje, isEmbaixador, wrap, idiomaDe }: Ctx): void {
+export function rotasJornada(app: Application, { q, S, userOf, hoje, hojeVale, isEmbaixador, wrap, idiomaDe }: Ctx): void {
   // Dates in force: read now and every minute, so every instance follows a change made in the Calendário tab.
   const alterado: Record<string, { por: string; em: string }> = {};
   const carregarDatas = async () => {
@@ -301,7 +303,7 @@ export function rotasJornada(app: Application, { q, S, userOf, hoje, isEmbaixado
     if (!(await cadastrado(userOf(req)))) { res.status(409).json({ error: SEM_CADASTRO }); return; }
     const b = InscricaoSchema.safeParse(req.body);
     if (!b.success) { res.status(400).json({ error: 'Preencha o tema, o problema, a camiseta e a unidade de entrega.' }); return; }
-    if (faseDe(hoje(req)) === 'encerrado') { res.status(400).json({ error: 'As inscrições do Genie Pitch terminaram.' }); return; }
+    if (faseDe(hojeVale(req)) === 'encerrado') { res.status(400).json({ error: 'As inscrições do Genie Pitch terminaram.' }); return; }
     const d = b.data;
     const g = d.ganho;
     // The measurement is replaced as a whole on every save; empty fields are stored as null.

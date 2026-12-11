@@ -18,7 +18,7 @@ function subirJornada(registrado: boolean, extra: Record<string, unknown> = {}) 
   const app = express();
   app.use(express.json());
   const wrap = (fn: (req: Request, res: Response) => Promise<void>) => (req: Request, res: Response, next: NextFunction) => { fn(req, res).catch(next); };
-  rotasJornada(app, { q, S: 'desafio', userOf: () => 'ana@arcelormittal.com.br', hoje: () => '2026-12-11', isEmbaixador: () => false, wrap, idiomaDe: () => 'pt', ...extra } as unknown as Parameters<typeof rotasJornada>[1]);
+  rotasJornada(app, { q, S: 'desafio', userOf: () => 'ana@arcelormittal.com.br', hoje: () => '2026-12-11', hojeVale: () => '2026-12-11', isEmbaixador: () => false, wrap, idiomaDe: () => 'pt', ...extra } as unknown as Parameters<typeof rotasJornada>[1]);
   const srv = app.listen(0);
   fechar = () => srv.close();
   const url = `http://127.0.0.1:${(srv.address() as AddressInfo).port}`;
@@ -62,5 +62,18 @@ describe('sem cadastro, nada da jornada é gravado', () => {
   it('com cadastro e corpo inválido, responde 400', async () => {
     const s = subirJornada(true);
     expect((await s.post('/api/jornada/inscricao', {})).status).toBe(400);
+  });
+});
+
+describe('the pitch sign-up window uses the real date, not the simulated one', () => {
+  it('an ambassador simulating a closed pitch can still sign up today', async () => {
+    const s = subirJornada(true, { hoje: () => '2099-01-01', hojeVale: () => '2026-12-11' });
+    expect((await s.post('/api/jornada/inscricao', INSCRICAO)).status).toBe(200);
+    expect(s.escritas.some((x) => x.includes('inscricao_pitch'))).toBe(true);
+  });
+  it('simulating an open pitch after it closed does not let anyone sign up', async () => {
+    const s = subirJornada(true, { hoje: () => '2026-12-11', hojeVale: () => '2099-01-01' });
+    expect((await s.post('/api/jornada/inscricao', INSCRICAO)).status).toBe(400);
+    expect(s.escritas).toHaveLength(0);
   });
 });

@@ -1089,7 +1089,7 @@ export async function setupMissoes(kit: Kit) {
       if (!isEmbaixador(email)) await devolverLimite(kit.lakebase.query.bind(kit.lakebase), S, email, hoje());
     };
     if (JORNADA_DADOS && CHAT_DADOS) rotasAgente(app, { q: kit.lakebase.query.bind(kit.lakebase), S, userOf, reservar, devolver });
-    if (JORNADA_DADOS && CHAT_DADOS) rotasJornada(app, { q: kit.lakebase.query.bind(kit.lakebase), S, userOf, hoje: (req) => hoje(req), isEmbaixador, wrap, idiomaDe });
+    if (JORNADA_DADOS && CHAT_DADOS) rotasJornada(app, { q: kit.lakebase.query.bind(kit.lakebase), S, userOf, hoje: (req) => hoje(req), hojeVale: (req) => hojeVale(req), isEmbaixador, wrap, idiomaDe });
     if (CHAT_DADOS) rotasDados(app, { q: kit.lakebase.query.bind(kit.lakebase), S, userOf, idiomaDe, isEmbaixador, reservar, devolver });
     // Ambassadors: Ganhos (measured gains of the pitch cases), Salas de Genie (read-only inventory) and who hit the daily limit.
     rotasGanhos(app, {
