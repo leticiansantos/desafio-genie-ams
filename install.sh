@@ -197,6 +197,8 @@ if chat_dados:
             env_modelos += f"  - name: {var}\n    value: \"" + os.environ[var].strip() + "\"\n"
     if os.environ.get("DADOS_ABAS", "").strip():
         env_modelos += "  - name: DADOS_ABAS\n    value: \"" + os.environ["DADOS_ABAS"].strip() + "\"\n"
+# The workspace id goes to the app whenever it calls the Unity Gateway (Genie One MCP or the pitch transcription with ?o=<id>).
+if chat_dados or stt_gateway:
     env_modelos += "  - name: GENIE_ONE_WORKSPACE_ID\n    value: \"" + os.environ.get("GENIE_ONE_WORKSPACE_ID", "") + "\"\n"
 open(f"{stage}/databricks.yml", "w", encoding="utf-8").write(y)
 a = f"""command: ['npm', 'run', 'start']
@@ -325,7 +327,8 @@ if [ "${MODEL_STT_TIPO:-}" = "gateway" ] && [ -n "${MODEL_STT:-}" ]; then
   else
     pend "Quem instala: $MODEL_STT não respondeu pelo Unity Gateway com o seu login. Confira se o modelo existe neste workspace e se o Unity Gateway está habilitado (docs/04); sem ele o Genie Pitch fica sem transcrição."
   fi
-  pend "Admin do workspace, na tela do Unity Gateway (docs/04): liberar ao grupo account users o uso (EXECUTE) de $MODEL_STT (transcrição do pitch). Sem isso os participantes não conseguem gravar o pitch."
+  GRUPO_STT="${PARTICIPANTES_GROUP:-account users}"; [ "$GRUPO_STT" = "users" ] && GRUPO_STT="account users"  # UC name of the workspace "users" group
+  pend "Admin do workspace, na tela do Unity Gateway (docs/04): liberar ao grupo $GRUPO_STT o uso (EXECUTE) de $MODEL_STT (transcrição do pitch). Sem isso os participantes não conseguem gravar o pitch."
 fi
 # ACL of the workspace (genie, warehouse, app): a failure becomes a pending item with the exact change, never stops the install.
 acl() { # <objeto> <nivel> <group_name|user_name> <principal>
