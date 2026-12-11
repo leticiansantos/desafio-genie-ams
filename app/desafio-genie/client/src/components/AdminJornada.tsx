@@ -13,7 +13,7 @@ const Pessoa = z.object({ email: z.string(), nome: z.string(), area: z.string(),
 const Schema = z.object({ fase: z.string(), datas: z.object({ fase1Fim: z.string(), fase2Inicio: z.string(), fase2Fim: z.string() }),
   total: N, areas: z.array(N.extend({ area: z.string() })), pessoas: z.array(Pessoa),
   semCadastro: z.array(z.object({ email: z.string(), primeiroAcesso: z.string(), ultimoAcesso: z.string(), dias: z.number(), g1Meses: z.array(z.number()).default([]) })).default([]),
-  soGenieOne: z.array(z.object({ email: z.string(), nome: z.string(), g1Meses: z.array(z.number()) })).default([]),
+  soGenieOne: z.array(z.object({ email: z.string(), nome: z.string(), g1Meses: z.array(z.number()).default([]) })).default([]),
   genieOneMeses: z.array(z.string()).default([]), genieOneFonte: z.enum(['sistema', 'app']).default('app'), tamanhos: z.record(z.string(), z.number()),
   extras: z.object({ avaliados: z.number(), resultados: z.number(), interesse: z.number(), perguntas: z.object({ genieOne: z.number(), agente: z.number() }) }).default({ avaliados: 0, resultados: 0, interesse: 0, perguntas: { genieOne: 0, agente: 0 } }) });
 type Andamento = z.infer<typeof Schema>;
