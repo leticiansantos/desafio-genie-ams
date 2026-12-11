@@ -1,0 +1,47 @@
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+
+// The statement API is reached through WorkspaceClient.apiClient.request; every call is scripted per test.
+const request = vi.hoisted(() => vi.fn());
+vi.mock('@databricks/sdk-experimental', () => ({ WorkspaceClient: class { apiClient = { request }; } }));
+
+process.env.DATABRICKS_WAREHOUSE_ID = 'wh1';
+process.env.UC_SCHEMA_SISTEMA = 'cat.sistema';
+process.env.UC_SCHEMA = 'cat.app';
+
+const mod = await import('./usoGenie');
+
+const ok = { status: { state: 'SUCCEEDED' }, result: { data_array: [] } };
+const falha = (message: string) => ({ status: { state: 'FAILED', error: { message } } });
+
+beforeEach(() => { request.mockReset(); mod.limparCaches(); });
+
+describe('tabelaSys', () => {
+  it('does not cache a transient/permission probe failure: the next call probes again', async () => {
+    request.mockResolvedValueOnce(falha('[INSUFFICIENT_PERMISSIONS] User does not have USE SCHEMA on cat.sistema'));
+    await expect(mod.sysAudit()).rejects.toThrow(/INSUFFICIENT_PERMISSIONS/);
+    request.mockResolvedValueOnce(ok);
+    await expect(mod.sysAudit()).resolves.toBe('cat.sistema.sys_genie_audit');
+    expect(request).toHaveBeenCalledTimes(2);
+  });
+
+  it('falls back to the system table (cached) only when the views are really absent', async () => {
+    request.mockResolvedValue(falha('[TABLE_OR_VIEW_NOT_FOUND] The table or view `cat`.`x`.`sys_query_metricas` cannot be found'));
+    await expect(mod.sysQuery()).resolves.toBe('system.query.history');
+    expect(request).toHaveBeenCalledTimes(2); // both schemas probed
+    await expect(mod.sysQuery()).resolves.toBe('system.query.history');
+    expect(request).toHaveBeenCalledTimes(2); // cached
+  });
+
+  it('looks for the views again 10 minutes after a NOT_FOUND (a late USE SCHEMA grant)', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout'] });
+    try {
+      request.mockResolvedValue(falha('[TABLE_OR_VIEW_NOT_FOUND] The table or view cannot be found'));
+      await expect(mod.sysAudit()).resolves.toBe('system.access.audit');
+      const n = request.mock.calls.length;
+      vi.advanceTimersByTime(600_000);
+      request.mockResolvedValue(ok);
+      await expect(mod.sysAudit()).resolves.toBe('cat.sistema.sys_genie_audit');
+      expect(request.mock.calls.length).toBeGreaterThan(n);
+    } finally { vi.useRealTimers(); }
+  });
+});

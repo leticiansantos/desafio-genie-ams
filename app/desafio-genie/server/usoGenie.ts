@@ -64,15 +64,27 @@ const limpa = (x: string | undefined) => (x ?? '').replace(/[^A-Za-z0-9_.`-]/g, 
 // The views live in a schema of their own (UC_SCHEMA_SISTEMA) that participants cannot read; older installs had them in UC_SCHEMA.
 const SCHEMAS = [limpa(process.env.UC_SCHEMA_SISTEMA), limpa(process.env.UC_SCHEMA)].filter(Boolean);
 const escolhida = new Map<string, Promise<string>>();
-/** The first filtered view that exists (checked once per start), else the system table. */
-function tabelaSys(view: string, sistema: string): Promise<string> {
+/**
+ * The first filtered view that exists, else the system table. Only a "view missing" answer falls back to the system table;
+ * any other probe failure (grant not given yet, cold warehouse timeout, 429) is rethrown and never cached, so the caller
+ * reports permissao/falha for this call and the next call probes again.
+ */
+const VIEW_AUSENTE = /NOT_FOUND/; // TABLE_OR_VIEW_NOT_FOUND, SCHEMA_NOT_FOUND or a plain NOT_FOUND error code
+export function tabelaSys(view: string, sistema: string): Promise<string> {
   const c = escolhida.get(view);
   if (c) return c;
   const v = SCHEMAS.reduce<Promise<string>>((acc, sc) => acc.then((achou) => achou !== sistema ? achou
-    : sqlSp(`SELECT 1 FROM ${sc}.${view} LIMIT 0`).then(() => `${sc}.${view}`, () => sistema)), Promise.resolve(sistema));
+    : sqlSp(`SELECT 1 FROM ${sc}.${view} LIMIT 0`).then(() => `${sc}.${view}`, (e: Error) => {
+      // Unity Catalog may also say NOT_FOUND when USE SCHEMA is missing: look again in 10 minutes, a late grant is picked up.
+      if (VIEW_AUSENTE.test(e.message)) { setTimeout(() => { if (escolhida.get(view) === v) escolhida.delete(view); }, 600_000).unref?.(); return sistema; }
+      throw e;
+    })), Promise.resolve(sistema));
   escolhida.set(view, v);
+  v.catch(() => { if (escolhida.get(view) === v) escolhida.delete(view); });
   return v;
 }
+/** Test hook: forgets every cached lookup. */
+export function limparCaches() { escolhida.clear(); mediaCache.clear(); nomesCache = null; }
 export const sysAudit = () => tabelaSys('sys_genie_audit', 'system.access.audit');
 export const sysQuery = () => tabelaSys('sys_query_metricas', 'system.query.history');
 const ACOES_PERGUNTA = ['genieStartConversationMessage', 'genieCreateConversationMessage', 'createConversationMessage', 'regenerateConversationMessage', 'createGenieChatResponse'];
@@ -128,7 +140,8 @@ async function calcularUso(mes: string, ctx: Ctx, diaHoje: string): Promise<Uso>
   const tolerar = <T,>(p: Promise<T[]>): Promise<T[]> => (ctx.demo ? p.catch(() => [] as T[]) : p);
   // Resolved before the queries start: an await inside the Promise.all list leaves the queries already started without a
   // handler, and a failure there (no access to the system tables yet) would be an unhandled rejection.
-  const audit = await sysAudit();
+  // Demo installs keep working without the system tables (their queries are tolerated below).
+  const audit = await (ctx.demo ? sysAudit().catch(() => 'system.access.audit') : sysAudit());
   const [uso, perg, parts, nomes, histRows] = await Promise.all([
     tolerar(sqlSp(`SELECT lower(identity_metadata.run_as) AS email, CAST(usage_date AS STRING) AS dia, usage_metadata.genie.surface AS superficie,
         coalesce(usage_metadata.genie.channel, '') AS canal, CAST(SUM(usage_quantity) AS DOUBLE) AS dbu
