@@ -365,7 +365,7 @@ export function PitchPage() {
         <Alert className="border-[var(--brand)]/40"><AlertDescription className="space-y-1">
           <div className="font-medium text-foreground">{t(me?.jornada === 'dados' ? 'jornada.pitchRegra.titulo' : 'dados.casos.pitch.titulo')}</div>
           <div>{me?.jornada === 'dados' ? t('jornada.pitchRegra.texto') : t('dados.casos.pitch.texto')}</div>
-          {me?.jornada === 'dados' && !cfg?.aberto && <div className="text-xs">{t('jornada.pitchRegra.janela', { abre: fmtData(cfg?.janela.abre ?? ''), fecha: fmtData(cfg?.janela.fecha ?? '') })}</div>}
+          {me?.jornada === 'dados' && !cfg?.aberto && !antesDaAvaliacao && <div className="text-xs">{t('jornada.pitchRegra.janela', { abre: fmtData(cfg?.janela.abre ?? ''), fecha: fmtData(cfg?.janela.fecha ?? '') })}</div>}
         </AlertDescription></Alert>
       )}
 
