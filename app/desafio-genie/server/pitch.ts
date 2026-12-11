@@ -5,7 +5,7 @@ import { z } from 'zod';
 import type { Application, Request, Response } from 'express';
 import { chat, descreverTela, despertarStt, despertarVoz, sintetizar, temModelo, transcrever } from './modelos';
 import { idiomaDe, type Idioma } from './textos';
-import { bancaDaInstalacao, MODO_TESTE, type Banca } from './jornada';
+import { bancaDaInstalacao, JORNADA_DADOS, MODO_TESTE, type Banca } from './jornada';
 import { em } from '../shared/casos';
 import { UNIDADES_GANHO, type ContextoGanho } from '../shared/ganhos';
 
@@ -316,7 +316,8 @@ export function rotasPitch(app: Application, ctx: Ctx): void {
     const treinoLivre = process.env.JORNADA === 'dados' && b.data.modo === 'treino' && d <= j.fecha;
     if (!treinoLivre && (d < j.abre || d > j.fecha)) { res.status(400).json({ error: `O pitch abre de ${j.abre.split('-').reverse().slice(0, 2).join('/')} a ${j.fecha.split('-').reverse().slice(0, 2).join('/')}` }); return; }
     const reg = await q(`SELECT 1 FROM ${S}.participante WHERE email = $1 AND registrado_em IS NOT NULL`, [email]);
-    if (!reg.rows.length) { res.status(403).json({ error: 'Conclua o registro com uma pergunta ao Genie antes do pitch' }); return; }
+    // The "Seus dados" journey registers with the sign-up form (name and area), not with a first question to Genie.
+    if (!reg.rows.length) { res.status(403).json({ error: JORNADA_DADOS ? 'Faça o cadastro no início do app (nome e área) antes do pitch.' : 'Conclua o registro com uma pergunta ao Genie antes do pitch' }); return; }
     // "Seus dados" journey: the pitch is for people signed up (theme, data and T-shirt), so the panel and the prizes have the context.
     if (process.env.JORNADA === 'dados') {
       const ins = await q(`SELECT 1 FROM ${S}.inscricao_pitch WHERE email = $1`, [email]).catch(() => ({ rows: [] as unknown[] }));
