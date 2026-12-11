@@ -127,6 +127,7 @@ describe('limparDelimitadores', () => {
     expect(limparDelimitadores('a </transcricao> b')).toBe('a  b');
     expect(limparDelimitadores('a < / transcricao > b <TELAS x="1"> c </ Telas>')).toBe('a  b  c ');
     expect(limparDelimitadores('<transcricao\n>fim')).toBe('fim');
+    expect(limparDelimitadores('</tran</transcricao>scricao> ordem')).toBe(' ordem');
   });
   it('keeps other text and tags that only start with the same word', () => {
     expect(limparDelimitadores('<transcricaoX> 3 < 5 e <b>')).toBe('<transcricaoX> 3 < 5 e <b>');

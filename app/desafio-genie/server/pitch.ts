@@ -214,8 +214,15 @@ O ganho_estimado é o que a pessoa disse que o caso ganha (o número dela, na un
   return ResumoPitch.parse(JSON.parse(raw.slice(raw.indexOf('{'), raw.lastIndexOf('}') + 1)));
 }
 
-/** Removes the delimiter tags from what the person said or showed, in any spacing or with attributes, so it cannot close them early. */
-export const limparDelimitadores = (t: string) => t.replace(/<\s*\/?\s*(transcricao|telas)\b[^>]*>/gi, '');
+/**
+ * Removes the delimiter tags from what the person said or showed, in any spacing or with attributes, so it cannot close
+ * them early. Repeats until nothing changes: a tag split by another tag rejoins after one pass.
+ */
+export const limparDelimitadores = (t: string) => {
+  const tag = /<\s*\/?\s*(transcricao|telas)\b[^>]*>/gi;
+  for (let antes = ''; antes !== t;) { antes = t; t = t.replace(tag, ''); }
+  return t;
+};
 
 export async function avaliar(transcricao: string, telas: string[], segundos: number, modo: string, idioma: Idioma = 'pt', ganho: ContextoGanho | null = null): Promise<AvaliacaoIA> {
   // The person's baseline and goal: the "Resultados alcançados" criterion is judged against them.
