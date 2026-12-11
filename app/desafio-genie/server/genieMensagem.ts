@@ -19,7 +19,9 @@ export async function validarMensagemGenie(token: string, spaceId: string, conve
     console.error('[genie] validar mensagem:', (e as Error).message);
     throw indisponivel();
   }
-  if (r.status === 403 || r.status === 404) throw new ErroDados(403, 'Não encontrei essa resposta do Genie na sua conta.');
+  // Answers that trying again cannot fix: an expired token (open the app again) or an id Genie rejects.
+  if (r.status === 401) throw new ErroDados(401, 'O Genie recusou o seu login: abra o app de novo e autorize o acesso.');
+  if (r.status === 400 || r.status === 403 || r.status === 404) throw new ErroDados(403, 'Não encontrei essa resposta do Genie na sua conta.');
   if (!r.ok) {
     console.error('[genie] validar mensagem:', r.status);
     throw r.status === 429 || r.status >= 500 ? indisponivel() : new ErroDados(409, 'O Genie ainda não confirmou essa resposta. Tente de novo.');

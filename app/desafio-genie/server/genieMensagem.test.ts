@@ -25,6 +25,12 @@ describe('validarMensagemGenie', () => {
     vi.stubGlobal('fetch', vi.fn(() => Promise.resolve(resposta(403, { error_code: 'PERMISSION_DENIED' }))));
     expect((await erro(validarMensagemGenie('tok', 'sp', 'c', 'alheia'))).status).toBe(403);
   });
+  it('does not ask to try again when retrying cannot help (401 -> 401, 400 -> 403)', async () => {
+    vi.stubGlobal('fetch', vi.fn(() => Promise.resolve(resposta(401, { error_code: 'UNAUTHENTICATED' }))));
+    expect((await erro(validarMensagemGenie('tok', 'sp', 'c', 'm'))).status).toBe(401);
+    vi.stubGlobal('fetch', vi.fn(() => Promise.resolve(resposta(400, { error_code: 'INVALID_PARAMETER_VALUE' }))));
+    expect((await erro(validarMensagemGenie('tok', 'sp', 'c', 'm'))).status).toBe(403);
+  });
   it('does not credit when the Genie cannot be reached (timeout, 429, 5xx -> 503)', async () => {
     vi.stubGlobal('fetch', vi.fn(() => Promise.reject(new DOMException('The operation was aborted due to timeout', 'TimeoutError'))));
     expect((await erro(validarMensagemGenie('tok', 'sp', 'c', 'm'))).status).toBe(503);
