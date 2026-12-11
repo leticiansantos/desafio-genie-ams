@@ -7,7 +7,7 @@
 | `ams_geral` | "ArcelorMittal em números": tabelas com dados públicos e oficiais da ArcelorMittal Brasil e do grupo (site da ArcelorMittal Brasil e RI do grupo), a tabela `ams_sistemas` (informações públicas da ArcelorMittal Sistemas, cada linha com fonte e data) e o glossário das áreas | Todos os participantes |
 | `planilhas_<área>` (um por área, mais `planilhas_outras`) | Planilhas que cada pessoa sobe no app | Cada pessoa vê só as suas |
 | Schemas de dados de cada área (`schemas_dados` em `ams/areas.json`) | Dados do lake da área, quando houver | Só o grupo da área |
-| `desafio_genie` (variável `SCHEMA`) | Tabelas do programa criadas pelo instalador (dados de treino, calendário) e as views filtradas das tabelas de sistema | App e embaixadores |
+| `desafio_genie` (variável `SCHEMA`) | Tabelas do programa criadas pelo instalador (dados de treino, calendário) | App e embaixadores |
 
 **Fontes do `ams_geral`:** arquivos públicos guardados em `ams/ams-geral/fontes/`, com a lista de origem em `ams/ams-geral/fontes.md`:
 - Relatório Anual 2025 da ArcelorMittal;
@@ -55,24 +55,35 @@ No lugar, o cartão **"Quero um workshop para a minha área"** (Início e Meus d
 
 ## Tabelas de sistema (aba Uso do Genie e Perfis e custo)
 
-O app (service principal) lê:
+O app (service principal) **não recebe nenhum grant em tabela de sistema**. Ele lê quatro views mínimas, criadas pelo instalador no schema `<SCHEMA>_sistema` (por exemplo `desafio_genie_sistema`), que os participantes não leem:
 
-| Tabela | Para quê | Acesso |
-|---|---|---|
-| `system.billing.usage` e `list_prices` | Quem usou o Genie no mês e o custo | SELECT direto |
-| `desafio_genie_sistema.sys_genie_audit` (view de `system.access.audit`, num schema separado que só o app lê; os participantes não têm acesso) | Perguntas ao Genie por pessoa | SELECT na view, só eventos de pergunta |
-| `desafio_genie.sys_query_metricas` (view de `system.query.history`) | Custo por pessoa (tempo das consultas) | SELECT na view, sem o texto do SQL |
+| View | Origem | Para quê | O que expõe |
+|---|---|---|---|
+| `sys_genie_audit` | `system.access.audit` | Perguntas ao Genie por pessoa e por sala | Só eventos de pergunta ao Genie: data, e-mail, status, sala (`genie_space_id`, lido de `request_params` com `try_element_at`) |
+| `sys_query_metricas` | `system.query.history` | Custo por pergunta e por pessoa (tempo das consultas) | Tempos e warehouse, sem o texto do SQL; a pessoa só nas consultas do Genie |
+| `sys_billing_uso` | `system.billing.usage` | Quem usou o Genie One e os Genie Agents no mês, e o uso dos warehouses | Só Genie One, Genie Agents e warehouses; a pessoa só no uso do Genie |
+| `sys_billing_precos` | `system.billing.list_prices` | Preço de tabela em dólar | Só `USD` |
 
-**Aba Salas de Genie.** A view `sys_genie_audit` ganhou a coluna `genie_space_id`, lida de `request_params` com `try_element_at(request_params, 'space_id')`. Só essa chave entra na view: o restante de `request_params` continua fora. O app não recebe grant novo; basta rodar o `install.sh` de novo para recriar a view. Verificado: os eventos de pergunta ao Genie trazem `space_id` em `request_params` (por exemplo, `genieStartConversationMessage`), e a view devolve `genie_space_id` por pergunta depois de reinstalar. Se uma instalação não trouxer a chave, a coluna vem vazia e a aba mostra o aviso de uso indisponível. Ponto em aberto: (1) o criador da sala não é lido: a view só guarda eventos de pergunta, e incluir eventos de criação exigiria ampliar a view (decisão a tomar com a ArcelorMittal). A lista de salas usa o login de quem abre a aba (escopo `genie`): cada embaixador vê as salas a que tem acesso.
+Todas mantêm os nomes e a estrutura de colunas das tabelas de sistema (com as colunas reduzidas), então as consultas do app só trocam o nome da tabela.
 
-O instalador cria as views e tenta revogar o SELECT direto em `system.access.audit` e `system.query.history`. A revogação exige um **admin da conta**: o instalador imprime o comando:
+**Filtro de workspace.** As views só trazem linhas de `workspace_id IN (...)`: os ids de `GENIE_USO_WORKSPACES` (só números, separados por vírgula) quando preenchido; senão o `GENIE_ONE_WORKSPACE_ID`. Esse id é obrigatório e numérico (no Azure, se vazio, o instalador o lê do endereço `adb-<id>.<n>.azuredatabricks.net`); sem id válido o instalador para antes de publicar.
+
+**Quem cria as views.** Uma view roda com os privilégios do dono: quem instala precisa ter SELECT em `system.access.audit`, `system.query.history`, `system.billing.usage` e `system.billing.list_prices` (admin do metastore). O app recebe só USE SCHEMA no schema das views e SELECT nas quatro views. Se o instalador não tiver o acesso, ele termina com "Pronto com N pendências" e imprime o SQL exato (CREATE das views e GRANTs) para o admin rodar; depois rode o `install.sh` de novo. Até lá, as abas Uso do Genie, Perfis e custo e Salas de Genie, e o custo por pergunta, ficam sem dados.
+
+**Instalações antigas.** O instalador revoga o SELECT direto que versões anteriores davam ao app nas quatro tabelas de sistema e apaga as views antigas do schema do programa. Se a revogação exigir um admin da conta ou do metastore, ele a lista nas pendências:
 
 ```sql
 REVOKE SELECT ON TABLE system.access.audit FROM `<service principal do app>`;
 REVOKE SELECT ON TABLE system.query.history FROM `<service principal do app>`;
+REVOKE SELECT ON TABLE system.billing.usage FROM `<service principal do app>`;
+REVOKE SELECT ON TABLE system.billing.list_prices FROM `<service principal do app>`;
 ```
 
-Também é preciso CAN MONITOR no warehouse para o custo de cada pergunta (o instalador dá).
+**Aba Salas de Genie.** A lista de salas usa o login de quem abre a aba (escopo `genie`): cada embaixador vê as salas a que tem acesso. O uso por sala vem de `sys_genie_audit.genie_space_id`; se a instalação não trouxer a chave, a coluna vem vazia e a aba mostra o aviso de uso indisponível. Ponto em aberto: o criador da sala não é lido, porque a view só guarda eventos de pergunta.
+
+Também é preciso CAN MONITOR no warehouse para o custo de cada pergunta (o instalador dá; se não puder, lista nas pendências).
+
+**Pendências do instalador.** Todo GRANT ou permissão que o instalador não conseguir dar (grupo de participantes, embaixadores, service principal do app, alerta de prazos) não interrompe a instalação: aparece no fim, com o comando exato, em "Pronto com N pendências". Passe a lista a quem tem o acesso e rode `./install.sh` de novo; ele é idempotente.
 
 ## Recomendações de tabela
 
