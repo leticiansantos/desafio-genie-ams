@@ -47,7 +47,7 @@ export function MeProvider({ children }: { children: ReactNode }) {
     const mudou = aplicarIdioma(l);
     pedido.current++; // a /api/me still on its way holds the old language
     setMe((m) => (m ? { ...m, idioma: l } : m));
-    void fetch('/api/me/idioma' + hojeParam(), { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ idioma: l }) }).then(() => { if (mudou) recarregar(); }).catch(() => { /* offline: the choice stays on this computer and is saved on the next change */ });
+    void fetch('/api/me/idioma' + hojeParam(), { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ idioma: l }) }).then((r) => { if (r.ok && mudou) recarregar(); /* refused: the choice stays on this computer, reloading would bring back the saved one */ }).catch(() => { /* offline: the choice stays on this computer and is saved on the next change */ });
   }, [recarregar]);
   // Customer accent chosen by the ambassadors: replaces the lava default everywhere --cliente is used.
   const cor = me?.corDestaque ?? null;
