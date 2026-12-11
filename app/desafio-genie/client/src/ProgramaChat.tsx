@@ -45,20 +45,24 @@ export function ProgramaChat({ email, sugestoes, onRespondida }: Props) {
   }, [sendMessage, status]);
   const enviados = useRef(new Set<string>());
   const [falha, setFalha] = useState<null | (() => void)>(null);
+  const [motivoFalha, setMotivoFalha] = useState<string | null>(null);
   // Cost strip for the latest answer registered on the server (it measures the cost right after).
   const [ultimaRespondida, setUltimaRespondida] = useState<{ id: string; pergunta: string } | null>(null);
   const [texto, setTexto] = useState('');
 
   useEffect(() => {
     messages.forEach((m, i) => {
-      if (m.role !== 'assistant' || !TERMINAIS.has(m.status) || m.status !== 'COMPLETED' || enviados.current.has(m.id)) return;
+      if (m.role !== 'assistant' || !TERMINAIS.has(m.status) || m.status !== 'COMPLETED' || enviados.current.has(m.id) || !conversationId) return; // the server checks the message inside this conversation: wait for its id
       const pergunta = [...messages.slice(0, i)].reverse().find((x) => x.role === 'user')?.content ?? '';
       enviados.current.add(m.id);
       const statementIds = (m.attachments ?? []).map((a) => a.query?.statementId).filter((x): x is string => Boolean(x));
-      const corpo = { pergunta: pergunta || '(pergunta)', conversationId: conversationId ?? undefined, messageId: m.id, statementIds };
+      const corpo = { pergunta: pergunta || '(pergunta)', conversationId, messageId: m.id, statementIds };
       void post('/api/pergunta', corpo).then((r) => {
         if (r.ok) { setUltimaRespondida({ id: m.id, pergunta }); onRespondida(r); return; }
-        setFalha(() => () => { void post('/api/pergunta', corpo).then((r2) => { if (r2.ok) { setFalha(null); onRespondida(r2); } }); });
+        setMotivoFalha(r.error ?? null);
+        setFalha(() => () => { void post('/api/pergunta', corpo).then((r2) => {
+          if (r2.ok) { setFalha(null); setMotivoFalha(null); setUltimaRespondida({ id: m.id, pergunta }); onRespondida(r2); } else setMotivoFalha(r2.error ?? null);
+        }); });
       });
     });
   }, [messages, conversationId, onRespondida]);
@@ -100,7 +104,7 @@ export function ProgramaChat({ email, sugestoes, onRespondida }: Props) {
       )}
       {falha && (
         <Alert variant="destructive" className="mx-3 mb-2"><AlertDescription className="flex flex-wrap items-center gap-2">
-          {t('chat.falhaRegistro')}
+          {motivoFalha ?? t('chat.falhaRegistro')}
           <Button size="sm" variant="outline" className="h-7" onClick={falha}>{t('chat.registrarDeNovo')}</Button>
         </AlertDescription></Alert>
       )}
