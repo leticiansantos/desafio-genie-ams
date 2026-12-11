@@ -115,6 +115,9 @@ export function PitchPage() {
   const [telaOn, setTelaOn] = useState(false);
   const [erro, setErro] = useState<string | null>(null);
   // Pieces of audio that did not reach the server: shown with the result too, where the error alert does not exist.
+  // Between the click on Iniciar and the phase change (permission prompt, POST) the button must not fire twice.
+  const [iniciando, setIniciando] = useState(false);
+  const iniciandoRef = useRef(false);
   const [avisoTrechos, setAvisoTrechos] = useState<string | null>(null);
   const [resultado, setResultado] = useState<Pitch | null>(null);
   const [historico, setHistorico] = useState<Pitch[]>([]);
@@ -234,7 +237,12 @@ export function PitchPage() {
   }, [cfg, enviarTela, finalizar]);
 
   const iniciar = async () => {
-    if (!cfg) return;
+    if (!cfg || iniciandoRef.current) return;
+    iniciandoRef.current = true; setIniciando(true);
+    try { await iniciarPitch(cfg); } finally { iniciandoRef.current = false; setIniciando(false); }
+  };
+
+  const iniciarPitch = async (cfg: PitchConfig) => {
     setErro(null); setAvisoTrechos(null); setLegenda([]); setResultado(null); envios.current = [];
     const g = new Gravador({
       onNivel: setNivel,
@@ -455,7 +463,7 @@ export function PitchPage() {
               {fase === 'falando' ? (
                 <Button className="min-w-44 bg-[var(--bad)] hover:bg-[var(--bad)]/90" onClick={() => { if (window.confirm(t('pitch.confirmarEncerrar'))) void finalizar(false); }}><Square className="size-4 fill-current" />{t('pitch.encerrarPitch')}</Button>
               ) : (
-                <Button data-tour="pitch-iniciar" className="min-w-44" disabled={bloqueado || semTela || !entendo || !telaOn || emCurso} onClick={() => void iniciar()} title={!telaOn ? t('pitch.telaParaIniciar') : undefined}>{emCurso ? <Spinner /> : <Mic className="size-4" />}{modo === 'treino' ? t('pitch.iniciarTreino') : t('pitch.iniciarAvaliacao')}</Button>
+                <Button data-tour="pitch-iniciar" className="min-w-44" disabled={bloqueado || semTela || !entendo || !telaOn || emCurso || iniciando} onClick={() => void iniciar()} title={!telaOn ? t('pitch.telaParaIniciar') : undefined}>{emCurso ? <Spinner /> : <Mic className="size-4" />}{modo === 'treino' ? t('pitch.iniciarTreino') : t('pitch.iniciarAvaliacao')}</Button>
               )}
             </div>
             {fase === 'preparar' && !bloqueado && !semTela && (!entendo || !telaOn) && (
