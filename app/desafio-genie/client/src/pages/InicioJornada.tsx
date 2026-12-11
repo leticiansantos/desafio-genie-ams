@@ -112,7 +112,7 @@ function CardFase({ j, acoes, onMudou }: { j: Jornada; acoes: Acoes; onMudou: ()
             acao={<div className="flex flex-wrap gap-2">
               <Button size="sm" variant="outline" className="gap-1.5" onClick={() => acoes.onTenhoDados(true)}><Database className="size-4" />{t('jornada.fase1.p3Sim')}</Button>
               <Button size="sm" className="gap-1.5" onClick={() => void navigate('/dados?aba=planilha' + hojeParam().replace('?', '&'))}><Upload className="size-4" />{t('jornada.fase1.p3Planilha')}</Button>
-              <Button size="sm" variant="outline" className="gap-1.5" onClick={() => void navigate('/dados?aba=sharepoint')}><Plug className="size-4" />{t('jornada.fase1.p3Sharepoint')}</Button>
+              <Button size="sm" variant="outline" className="gap-1.5" onClick={() => void navigate('/dados?aba=sharepoint' + hojeParam().replace('?', '&'))}><Plug className="size-4" />{t('jornada.fase1.p3Sharepoint')}</Button>
             </div>} />
           {c.dados && c.tenhoDados === true && (
             <p className="-mt-2 pl-8 text-xs text-muted-foreground">{t('jornada.fase1.p3Achou')} <button type="button" className="underline" onClick={() => acoes.onTenhoDados(null)}>{t('jornada.fase1.p3Rever')}</button></p>
@@ -279,6 +279,7 @@ export function InicioJornada() {
       ) : (
         <>
           {erro && <Alert variant="destructive"><AlertDescription>{erro}</AlertDescription></Alert>}
+          {erroAchou && !perguntarAchou && <Alert variant="destructive"><AlertDescription>{erroAchou}</AlertDescription></Alert>}
           {j ? <CardFase j={j} acoes={acoes} onMudou={carregar} /> : <Skeleton className="h-48 w-full" />}
           {j && j.fase !== 'encerrado' && j.checklist.perguntaGenieOne && (j.checklist.tenhoDados !== null || j.checklist.dados) && (
             <ConviteWorkshop participou={j.participou} respondeu={j.respondeuWorkshop} onMudou={carregar} />
