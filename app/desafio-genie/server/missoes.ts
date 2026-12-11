@@ -655,12 +655,13 @@ export async function setupMissoes(kit: Kit) {
       if (!guard(req, res)) return;
       const d = await dadosSetup(kit);
       const modelo = (k: string) => (process.env[k] ?? '').trim();
+      const sttTipo = modelo('DATABRICKS_SERVING_ENDPOINT_STT_TIPO').toLowerCase();
       res.json({
         modo: MODO_WIZARD ? 'wizard' : 'pronto', concluido: SETUP_OK, dados: d, setores: listarSetores(), progresso: progressoSetup(),
         uc: UC(), appUrl: APP_URL, grupo: process.env.PARTICIPANTES_GROUP ?? '',
         embaixadores: [...EMBAIXADORES.map((e) => ({ email: e, nome: '', fixo: true })), ...[...EMBAIXADORES_APP.entries()].map(([e, n]) => ({ email: e, nome: n, fixo: false }))],
-        modelos: { avaliacao: Boolean(modelo('DATABRICKS_SERVING_ENDPOINT_NAME')), telas: Boolean(modelo('DATABRICKS_SERVING_ENDPOINT_FAST')), transcricao: Boolean(modelo('DATABRICKS_SERVING_ENDPOINT_STT')),
-          transcricaoTipo: modelo('DATABRICKS_SERVING_ENDPOINT_STT_TIPO') === 'whisper' ? 'whisper' : modelo('DATABRICKS_SERVING_ENDPOINT_STT') ? 'gemini' : '', voz: Boolean(modelo('DATABRICKS_SERVING_ENDPOINT_TTS')) },
+        modelos: { avaliacao: Boolean(modelo('DATABRICKS_SERVING_ENDPOINT_NAME')), telas: Boolean(modelo('DATABRICKS_SERVING_ENDPOINT_FAST')), transcricao: Boolean(modelo('DATABRICKS_SERVING_ENDPOINT_STT')) || sttTipo === 'gateway',
+          transcricaoTipo: sttTipo === 'whisper' ? 'whisper' : modelo('DATABRICKS_SERVING_ENDPOINT_STT') || sttTipo === 'gateway' ? 'gemini' : '', voz: Boolean(modelo('DATABRICKS_SERVING_ENDPOINT_TTS')) },
       });
     }));
     app.post('/api/admin/setup', wrap(async (req, res) => {

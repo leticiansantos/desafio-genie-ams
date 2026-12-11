@@ -352,7 +352,8 @@ export function rotasPitch(app: Application, ctx: Ctx): void {
     try { audio = await corpoBruto(req, TRECHO_MAX_BYTES); } catch { res.status(413).json({ error: 'Trecho de áudio grande demais' }); return; }
     const segundos = segundosDoWav(audio);
     if (segundos === null) { res.status(400).json({ error: 'Áudio inválido' }); return; }
-    const texto = await transcrever(audio, idiomaPitch(p.idioma)); // the audio is not kept anywhere
+    // The person's token: in gateway mode the transcription runs with it (usage and audit per person).
+    const texto = await transcrever(audio, idiomaPitch(p.idioma), req.header('x-forwarded-access-token') ?? ''); // the audio is not kept anywhere
     // Only while the pitch is still open: a chunk that arrives after the end is ignored.
     const ok = await q(`INSERT INTO ${S}.pitch_trecho (pitch_id, ordem, texto, segundos)
       SELECT $1, $2, $3, $4 WHERE EXISTS (SELECT 1 FROM ${S}.pitch WHERE id = $1 AND status = 'em_andamento')

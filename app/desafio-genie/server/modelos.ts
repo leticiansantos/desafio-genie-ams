@@ -1,4 +1,5 @@
 import { WorkspaceClient } from '@databricks/sdk-experimental';
+import { host } from './genieOne';
 
 /**
  * Model endpoints of the pitch, bound to the app in databricks.yml (CAN_QUERY) and named by install.sh.
@@ -11,7 +12,14 @@ const ENV: Record<Alias, string> = {
   stt: 'DATABRICKS_SERVING_ENDPOINT_STT',
   tts: 'DATABRICKS_SERVING_ENDPOINT_TTS',
 };
-export const temModelo = (a: Alias) => Boolean(process.env[ENV[a]]);
+/**
+ * Speech to text through the Unity Gateway (DATABRICKS_SERVING_ENDPOINT_STT_TIPO=gateway): a Gemini model of system.ai called
+ * with the PERSON's token (ai-gateway scope), so each call shows up per person in the gateway usage and audit. No serving
+ * endpoint is bound to the app in this mode.
+ */
+const sttGateway = () => (process.env.DATABRICKS_SERVING_ENDPOINT_STT_TIPO ?? '').trim().toLowerCase() === 'gateway';
+const modeloSttGateway = () => (process.env.STT_GATEWAY_MODELO ?? '').trim() || 'system.ai.gemini-3-5-flash';
+export const temModelo = (a: Alias) => (a === 'stt' && sttGateway()) || Boolean(process.env[ENV[a]]);
 
 let client: WorkspaceClient | null = null;
 /**
@@ -121,8 +129,42 @@ export function statusHttp(e: unknown): number | null {
   return null;
 }
 
+/**
+ * Chat completion on the Unity Gateway with the person's token (the same route as the follow-up suggestions). One more try
+ * after 1.5 s on a network error, 429 or 5xx; never on a timeout (the gateway is still working: sending again doubles the
+ * load) nor on another 4xx (401/403 = no EXECUTE on the model or no ai-gateway scope: trying again cannot fix it).
+ */
+async function chatGateway(token: string, messages: unknown[], maxTokens: number, tentativa = 0): Promise<string> {
+  const ws = (process.env.GENIE_ONE_WORKSPACE_ID ?? '').replace(/\D/g, '');
+  const deNovo = async () => { await new Promise((ok) => setTimeout(ok, 1500)); return chatGateway(token, messages, maxTokens, 1); };
+  let r: Response;
+  try {
+    // Below the 150 s a chunk may take end to end, so the retry still fits.
+    r = await fetch(`${host()}/ai-gateway/mlflow/v1/chat/completions${ws ? `?o=${ws}` : ''}`, {
+      method: 'POST', headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' }, signal: AbortSignal.timeout(60_000),
+      body: JSON.stringify({ model: modeloSttGateway(), max_tokens: maxTokens, messages }),
+    });
+  } catch (e) {
+    if (e instanceof TypeError && tentativa === 0) { console.log('[pitch] transcrição pelo gateway: nova tentativa:', e.message); return deNovo(); }
+    throw e;
+  }
+  if (!r.ok) {
+    const corpo = (await r.text().catch(() => '')).slice(0, 300);
+    if ((r.status === 429 || r.status >= 500) && tentativa === 0) { console.log('[pitch] transcrição pelo gateway: nova tentativa:', r.status); return deNovo(); }
+    if (r.status === 401 || r.status === 403) console.error(`[pitch] transcrição pelo gateway: ${r.status}: sem EXECUTE em ${modeloSttGateway()} ou sem o escopo ai-gateway no app.`, corpo);
+    throw new Error(`Unity Gateway ${r.status}: ${corpo}`);
+  }
+  const raw: unknown = await r.json();
+  const t = texto(raw).trim();
+  // Like chat(): an empty or cut answer says why in the log (never the token or the audio).
+  const c = (raw as { choices?: { finish_reason?: string }[] })?.choices?.[0];
+  if (!t || c?.finish_reason === 'length') console.warn(`[pitch] transcrição pelo gateway: resposta ${t ? 'cortada' : 'vazia'} (finish_reason=${c?.finish_reason ?? '?'}, usage=${JSON.stringify((raw as { usage?: unknown })?.usage ?? null).slice(0, 300)})`);
+  return t;
+}
+
 /** Literal transcription of one audio chunk of the pitch (WAV, 16 kHz mono). The audio is discarded right after. */
-export async function transcrever(wav: Buffer, idioma: 'pt' | 'en' | 'es' = 'pt'): Promise<string> {
+/** `token` is the person's (x-forwarded-access-token): required in gateway mode, ignored otherwise. */
+export async function transcrever(wav: Buffer, idioma: 'pt' | 'en' | 'es' = 'pt', token = ''): Promise<string> {
   if (sttWhisper()) {
     // A served Whisper may still be waking up (it scales to zero): one more try before losing a minute of the pitch.
     // One more try only for a connection, wake-up or server error: after a timeout the endpoint is still working on the
@@ -137,13 +179,15 @@ export async function transcrever(wav: Buffer, idioma: 'pt' | 'en' | 'es' = 'pt'
     });
     return silencio(w) || ecoDoVocabulario(w) ? '' : w;
   }
-  const t = await chat('stt', [{
+  const mensagens = [{
     role: 'user',
     content: [
       { type: 'text', text: `Transcreva literalmente, em ${({ pt: 'português do Brasil', en: 'inglês', es: 'espanhol' })[idioma]}, o que a pessoa fala neste áudio. O tema é o Genie da Databricks: escreva sempre "Genie", "Genie One" e "Databricks" com essa grafia (a fala pode soar como "Jini", "Gení" ou "GenAI"). Responda só com a transcrição, em texto corrido e com pontuação, sem comentários. Se não houver fala inteligível, responda exatamente [silêncio].` },
       { type: 'audio_url', audio_url: { url: `data:audio/wav;base64,${wav.toString('base64')}` } },
     ],
-  }], 1500);
+  }];
+  if (sttGateway() && !token) throw new Error('Sem o token da pessoa para a transcrição pelo Unity Gateway: abra o app de novo e autorize o acesso.');
+  const t = sttGateway() ? await chatGateway(token, mensagens, 1500) : await chat('stt', mensagens, 1500);
   return silencio(t) ? '' : t;
 }
 
