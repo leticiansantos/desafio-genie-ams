@@ -335,6 +335,8 @@ export function PitchPage() {
   if (!cfg) return <div className="space-y-4"><Skeleton className="h-10 w-72" /><div className="grid gap-4 lg:grid-cols-2"><Skeleton className="h-96" /><Skeleton className="h-96" /></div></div>;
 
   const emCurso = fase === 'abertura' || fase === 'falando' || fase === 'enviando' || fase === 'avaliando';
+  // Before the evaluation window opens (server date, honours ?hoje= in tests): the banner explains that practice has no score.
+  const antesDaAvaliacao = !cfg.aberto && cfg.hoje < cfg.janela.abre;
   const bloqueado = !(modo === 'treino' ? (cfg.treinoAberto ?? cfg.aberto) : cfg.aberto) || !cfg.temFala || semInscricao;
   const alerta = fase === 'falando' ? (restante <= 30 ? 'vermelho' : restante <= 60 ? 'amarelo' : null) : null;
   const progresso = ((cfg.duracaoMax - restante) / cfg.duracaoMax) * 100;
@@ -357,6 +359,13 @@ export function PitchPage() {
           <div>{me?.jornada === 'dados' ? t('jornada.pitchRegra.texto') : t('dados.casos.pitch.texto')}</div>
           {me?.jornada === 'dados' && !cfg?.aberto && <div className="text-xs">{t('jornada.pitchRegra.janela', { abre: fmtData(cfg?.janela.abre ?? ''), fecha: fmtData(cfg?.janela.fecha ?? '') })}</div>}
         </AlertDescription></Alert>
+      )}
+
+      {me?.jornada === 'dados' && antesDaAvaliacao && !emCurso && (
+        <div role="status" className="rounded-xl border border-[var(--warn)] bg-[var(--warn-bg)] px-5 py-4">
+          <p className="font-semibold text-foreground">{t('jornada.pitchAviso.titulo', { abre: fmtData(cfg.janela.abre) })}</p>
+          <p className="mt-1 text-sm text-muted-foreground">{t('jornada.pitchAviso.texto', { abre: fmtData(cfg.janela.abre), fecha: fmtData(cfg.janela.fecha) })}</p>
+        </div>
       )}
 
       {me?.jornada === 'dados' && insc.carregado && !emCurso && (semInscricao || editarInsc ? (
