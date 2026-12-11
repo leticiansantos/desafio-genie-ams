@@ -18,6 +18,7 @@ import { devolverPergunta as devolverLimite, LIMITE_DDL, LIMITE_PADRAO, reservar
 import { rotasGanhos } from './ganhos';
 import { rotasSalas } from './salas';
 import { limiteValido } from '../shared/limite';
+import { rankingDePitches } from '../shared/ranking';
 import { em as emTexto } from '../shared/casos';
 import { aplicarSetup, listarSetores, MODO_WIZARD, montarConfig, progressoSetup, setorExiste, verificarAcessos, type DadosEmpresa } from './setup';
 
@@ -231,8 +232,7 @@ function rankingPitch(kit: Kit): Promise<{ email: string; nota: number; em: stri
 async function lerRankingPitch(kit: Kit): Promise<{ email: string; nota: number; em: string }[]> {
   const { rows } = await kit.lakebase.query(`SELECT DISTINCT ON (email) email, nota, concluido_em FROM ${S}.pitch
     WHERE modo = 'avaliacao' AND status = 'avaliado' AND nota IS NOT NULL ORDER BY email, nota DESC, concluido_em ASC`);
-  return rows.map((r) => ({ email: str(r.email), nota: num(r.nota), em: str(r.concluido_em) }))
-    .sort((a, b) => b.nota - a.nota || a.em.localeCompare(b.em));
+  return rankingDePitches(rows.map((r) => ({ email: str(r.email), nota: num(r.nota), em: str(r.concluido_em) })));
 }
 
 async function calcular(kit: Kit, dia: string = hoje()): Promise<Linha[]> {
@@ -1075,7 +1075,7 @@ export async function setupMissoes(kit: Kit) {
       const email = userOf(req);
       const [rk, pa] = await Promise.all([rankingPitch(kit), kit.lakebase.query(`SELECT email, nome, area FROM ${S}.participante`)]);
       const pessoa = new Map(pa.rows.map((r) => [str(r.email), { nome: str(r.nome), area: str(r.area) }]));
-      const lista = rk.map((r, i) => ({ posicao: i + 1, nome: pessoa.get(r.email)?.nome ?? '', area: pessoa.get(r.email)?.area ?? '', nota: r.nota, eu: r.email === email }));
+      const lista = rk.map((r, i) => ({ posicao: i + 1, nome: pessoa.get(r.email)?.nome ?? '', area: pessoa.get(r.email)?.area ?? '', nota: r.nota, notaEm: r.em, eu: r.email === email }));
       res.json({ pessoas: lista.slice(0, 250), eu: lista.find((x) => x.eu) ?? null, total: lista.length, premiados: 10, camisetas: 200, abre: DATAS.fase2Inicio, fecha: DATAS.fase2Fim, encerrado: hoje(req) > DATAS.fase2Fim });
     }));
     if (JORNADA_DADOS && CHAT_DADOS) rotasConectores(app, { userOf });
