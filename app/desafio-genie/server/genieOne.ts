@@ -87,6 +87,8 @@ async function rpc(token: string, chave: string, method: string, params: unknown
     body: JSON.stringify({ jsonrpc: '2.0', id: ++seq, method, params }),
   });
   const texto = await r.text();
+  // An expired session comes back as HTTP 400/404: forget it and let ferramenta re-initialize (it handles "session" errors).
+  if ((r.status === 400 || r.status === 404) && sessao) { sessoes.delete(chave); return { rpc: { error: { message: 'session expired' } }, sessao: null }; }
   if (!r.ok) throw new ErroDados(r.status === 401 || r.status === 403 ? 403 : 502, r.status === 403 || r.status === 401
     ? 'O Genie One recusou o acesso. Confira se você tem EXECUTE em system.ai.genie_one_mcp e se autorizou o app.'
     : (console.error('[genie-one]', r.status, texto.slice(0, 300)), r.status === 429 ? 'O Genie One está com muitas perguntas agora. Espere alguns segundos e tente de novo.' : 'O Genie One não respondeu agora. Tente de novo em instantes.'));
@@ -97,7 +99,7 @@ async function rpc(token: string, chave: string, method: string, params: unknown
 }
 
 /** Calls one Genie One tool. Stateless first; if the server asks for a session, initializes once per person and retries. */
-async function ferramenta(token: string, chave: string, name: string, args: Record<string, unknown>) {
+export async function ferramenta(token: string, chave: string, name: string, args: Record<string, unknown>) {
   let { rpc: j } = await rpc(token, chave, 'tools/call', { name, arguments: args });
   if (j.error && /session|initializ/i.test(j.error.message ?? '')) {
     sessoes.delete(chave);
