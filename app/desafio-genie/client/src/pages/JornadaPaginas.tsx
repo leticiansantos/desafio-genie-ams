@@ -21,7 +21,7 @@ export function RankingJornada() {
   const { t, idioma } = useIdioma();
   const [d, setD] = useState<z.infer<typeof RankingSchema> | null>(null);
   const [erro, setErro] = useState<string | null>(null);
-  const carregar = () => { getJson('/api/jornada/ranking' + hojeParam(), RankingSchema).then(setD).catch((e: Error) => setErro(e.message)); };
+  const carregar = () => { getJson('/api/jornada/ranking' + hojeParam(), RankingSchema).then((x) => { setD(x); setErro(null); }).catch((e: Error) => setErro(e.message)); };
   useEffect(carregar, []);
   return (
     <div className="space-y-5">
