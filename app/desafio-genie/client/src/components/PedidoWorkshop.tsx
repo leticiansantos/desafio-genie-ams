@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { Alert, AlertDescription, Button, Card, CardContent, Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, Input, Textarea } from '@databricks/appkit-ui/react';
 import { CalendarPlus, Rocket } from 'lucide-react';
+import { useTrava } from '../lib/trava';
 import { post } from '../api';
 import { useIdioma } from '../i18n';
 import { useMe } from '../lib/me';
@@ -17,7 +18,8 @@ export function InteresseDialog({ aberto, onFechar, novaArea = false }: { aberto
   // Optional hours per week today on this activity and the goal: they size the gain of the workshop case.
   const [horasHoje, setHorasHoje] = useState(''); const [horasMeta, setHorasMeta] = useState('');
   const [erro, setErro] = useState<string | null>(null); const [ok, setOk] = useState(false);
-  const enviar = async () => { const r = await post('/api/dados/interesse', { area, caso, dados, periodo, horasHoje: numeroDe(horasHoje), horasMeta: numeroDe(horasMeta) }); if (r.ok) setOk(true); else setErro(r.error ?? t('jornada.interesse.erro')); };
+  const { ocupado, rodar } = useTrava();
+  const enviar = () => rodar(async () => { setErro(null); const r = await post('/api/dados/interesse', { area, caso, dados, periodo, horasHoje: numeroDe(horasHoje), horasMeta: numeroDe(horasMeta) }); if (r.ok) setOk(true); else setErro(r.error ?? t('jornada.interesse.erro')); });
   const per = ['p1', 'p2', 'p3', 'p4'] as const; // keys go to the server; the CSV shows the Portuguese label
   return (
     <Dialog open={aberto} onOpenChange={(o) => { if (!o) { onFechar(); setOk(false); } }}>
@@ -39,7 +41,7 @@ export function InteresseDialog({ aberto, onFechar, novaArea = false }: { aberto
             {erro && <Alert variant="destructive"><AlertDescription>{erro}</AlertDescription></Alert>}
             {(area.trim().length < 2 || caso.trim().length < 5) && <p role="status" className="text-xs text-muted-foreground">{t(novaArea ? 'jornada.pedido.falta' : 'jornada.interesse.falta')}</p>}
             {(!parseNumero(horasHoje).valido || !parseNumero(horasMeta).valido) && <p role="alert" className="text-xs font-medium text-[var(--bad)]">{t('jornada.medicao.erroNumero')}</p>}
-            <Button disabled={area.trim().length < 2 || caso.trim().length < 5 || !parseNumero(horasHoje).valido || !parseNumero(horasMeta).valido} onClick={() => void enviar()}>{t('jornada.interesse.enviar')}</Button>
+            <Button disabled={area.trim().length < 2 || caso.trim().length < 5 || !parseNumero(horasHoje).valido || !parseNumero(horasMeta).valido || ocupado} onClick={() => void enviar()}>{t('jornada.interesse.enviar')}</Button>
           </div>
         )}
       </DialogContent>
