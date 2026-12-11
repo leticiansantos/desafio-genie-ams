@@ -114,6 +114,8 @@ export function PitchPage() {
   const [verLegenda, setVerLegenda] = useState(true);
   const [telaOn, setTelaOn] = useState(false);
   const [erro, setErro] = useState<string | null>(null);
+  // Pieces of audio that did not reach the server: shown with the result too, where the error alert does not exist.
+  const [avisoTrechos, setAvisoTrechos] = useState<string | null>(null);
   const [resultado, setResultado] = useState<Pitch | null>(null);
   const [historico, setHistorico] = useState<Pitch[]>([]);
   const [melhor, setMelhor] = useState<number | null>(null);
@@ -205,7 +207,7 @@ export function PitchPage() {
     grav.current?.fechar(); tela.current?.fechar(); setTelaOn(false);
     setFase('avaliando');
     await avaliarAgora();
-    if (falhas) setErro(t('pitch.erroTrechos', { n: falhas }));
+    if (falhas) setAvisoTrechos(t('pitch.erroTrechos', { n: falhas }));
   }, [enviarTela, avaliarAgora, t, temBanca, cfg]);
 
   useEffect(() => { encerrar.current = () => { void finalizar(false); }; }, [finalizar]);
@@ -233,7 +235,7 @@ export function PitchPage() {
 
   const iniciar = async () => {
     if (!cfg) return;
-    setErro(null); setLegenda([]); setResultado(null); envios.current = [];
+    setErro(null); setAvisoTrechos(null); setLegenda([]); setResultado(null); envios.current = [];
     const g = new Gravador({
       onNivel: setNivel,
       onPerdido: () => { setErro(t('pitch.erroMicParou')); encerrar.current(); },
@@ -290,7 +292,7 @@ export function PitchPage() {
     return () => window.clearTimeout(espera);
   }, [fase, comecarFala]);
 
-  const voltar = () => { setFase('preparar'); setResultado(null); setRestante(cfg?.duracaoMax ?? 300); faseRef.current = 'preparar'; };
+  const voltar = () => { setFase('preparar'); setResultado(null); setAvisoTrechos(null); setRestante(cfg?.duracaoMax ?? 300); faseRef.current = 'preparar'; };
 
   /** Leave the room mid-pitch: nothing is evaluated and the attempt does not count. */
   const cancelar = () => {
@@ -356,7 +358,10 @@ export function PitchPage() {
         <p className="text-sm"><b>{t('jornada.pitchInsc.tema', { tema: insc.i.tema })}</b> <span className="text-muted-foreground">· {insc.i.problema}</span> <button type="button" className="text-xs underline text-muted-foreground" onClick={() => setEditarInsc(true)}>{t('jornada.pitchInsc.editar')}</button></p>
       ))}
       {fase === 'resultado' && resultado ? (
-        <Resultado p={resultado} cfg={cfg} melhor={melhor} aviso={banca?.aviso ?? null} onVoltar={voltar} onDeNovo={voltar} />
+        <>
+          {avisoTrechos && <Alert variant="destructive"><AlertDescription>{avisoTrechos}</AlertDescription></Alert>}
+          <Resultado p={resultado} cfg={cfg} melhor={melhor} aviso={banca?.aviso ?? null} onVoltar={voltar} onDeNovo={voltar} />
+        </>
       ) : (
         <div className="grid gap-4 lg:grid-cols-[0.95fr_1.05fr]">
           {semTela && (
