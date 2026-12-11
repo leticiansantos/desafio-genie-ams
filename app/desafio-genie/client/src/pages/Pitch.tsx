@@ -136,10 +136,11 @@ export function PitchPage() {
   // "Seus dados" journey: the pitch is for people signed up; the theme comes from the sign-up.
   const [insc, setInsc] = useState<{ carregado: boolean; i: Inscricao | null; area: string | null }>({ carregado: false, i: null, area: null });
   const [editarInsc, setEditarInsc] = useState(false);
+  const [erroInsc, setErroInsc] = useState(false);
   const carregarInsc = useCallback(() => {
     getJson('/api/jornada' + hojeParam(), z.object({ inscricao: z.object({ tema: z.string(), casoId: z.string().nullable(), fonte: z.string(), problema: z.string(), camiseta: z.string(), unidade: z.string() }).nullable(),
       area: z.object({ nome: z.string() }).nullable() }))
-      .then((x) => setInsc({ carregado: true, i: x.inscricao, area: x.area?.nome ?? null })).catch(() => setInsc({ carregado: true, i: null, area: null }));
+      .then((x) => { setErroInsc(false); setInsc({ carregado: true, i: x.inscricao, area: x.area?.nome ?? null }); }).catch(() => setErroInsc(true)); // a failed load is not "not signed up"
   }, []);
   useEffect(() => { if (me?.jornada === 'dados') carregarInsc(); }, [me?.jornada, carregarInsc]);
   const semInscricao = me?.jornada === 'dados' && insc.carregado && !insc.i;
@@ -337,7 +338,7 @@ export function PitchPage() {
   const emCurso = fase === 'abertura' || fase === 'falando' || fase === 'enviando' || fase === 'avaliando';
   // Before the evaluation window opens (server date, honours ?hoje= in tests): the banner explains that practice has no score.
   const antesDaAvaliacao = !cfg.aberto && cfg.hoje < cfg.janela.abre;
-  const bloqueado = !(modo === 'treino' ? (cfg.treinoAberto ?? cfg.aberto) : cfg.aberto) || !cfg.temFala || semInscricao;
+  const bloqueado = !(modo === 'treino' ? (cfg.treinoAberto ?? cfg.aberto) : cfg.aberto) || !cfg.temFala || semInscricao || erroInsc;
   const alerta = fase === 'falando' ? (restante <= 30 ? 'vermelho' : restante <= 60 ? 'amarelo' : null) : null;
   const progresso = ((cfg.duracaoMax - restante) / cfg.duracaoMax) * 100;
 
@@ -361,6 +362,10 @@ export function PitchPage() {
         </AlertDescription></Alert>
       )}
 
+      {me?.jornada === 'dados' && erroInsc && !emCurso && (
+        <Alert variant="destructive"><AlertDescription className="flex flex-wrap items-center gap-2">{t('jornada.pitchInsc.erroCarregar')}
+          <Button size="sm" variant="outline" onClick={carregarInsc}>{t('jornada.erros.tentar')}</Button></AlertDescription></Alert>
+      )}
       {me?.jornada === 'dados' && antesDaAvaliacao && !emCurso && (
         <div role="status" className="rounded-xl border border-[var(--warn)] bg-[var(--warn-bg)] px-5 py-4">
           <p className="font-semibold text-foreground">{t('jornada.pitchAviso.titulo', { abre: fmtData(cfg.janela.abre) })}</p>
