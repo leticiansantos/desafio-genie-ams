@@ -123,6 +123,7 @@ export function PitchPage() {
   // Between the click on Iniciar and the phase change (permission prompt, POST) the button must not fire twice.
   const [iniciando, setIniciando] = useState(false);
   const iniciandoRef = useRef(false);
+  const desmontado = useRef(false);
   const [avisoTrechos, setAvisoTrechos] = useState<string | null>(null);
   const [resultado, setResultado] = useState<Pitch | null>(null);
   const [historico, setHistorico] = useState<Pitch[]>([]);
@@ -176,14 +177,15 @@ export function PitchPage() {
   }, [carregarHistorico, idioma]); // rubric, panel lines and example come in the page language
 
   // Leaving the page mid-pitch closes the microphone and the screen share.
-  useEffect(() => () => {
+  useEffect(() => { desmontado.current = false; return () => { // reset on mount: StrictMode runs the cleanup once in development
     // The phase is reset before the speaker stops: stop() reports "not speaking" at once and would start the clock again.
+    desmontado.current = true;
     const emAndamento = id.current && faseRef.current !== 'resultado' && faseRef.current !== 'preparar';
     faseRef.current = 'preparar';
     speaker.current?.stop();
     window.clearInterval(timer.current); grav.current?.fechar(); tela.current?.fechar();
     if (emAndamento) navigator.sendBeacon(`/api/pitch/${id.current}/cancelar`);
-  }, []);
+  }; }, []);
 
   const enviarTela = useCallback(() => {
     const img = tela.current?.quadro();
@@ -273,6 +275,9 @@ export function PitchPage() {
     catch { g.fechar(); grav.current = null; setErro(t('pitch.erroIniciar')); return; }
     const j = (await res.json().catch(() => ({}))) as { id?: string; error?: string };
     if (!res.ok || !j.id) { g.fechar(); grav.current = null; setErro(j.error ?? t('pitch.erroIniciar')); return; }
+    if (desmontado.current) { // left the page while the POST was on its way: the attempt would stay open on the server
+      g.fechar(); grav.current = null; void post(`/api/pitch/${j.id}/cancelar`, {}); return;
+    }
     id.current = j.id;
     bancaFalou.current = false;
     const sp = new Speaker((s) => {
