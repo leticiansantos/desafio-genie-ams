@@ -1,7 +1,11 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 const sqlSp = vi.hoisted(() => vi.fn());
-vi.mock('./usoGenie', () => ({ sqlSp }));
+vi.mock('./usoGenie', () => ({
+  sqlSp,
+  sysPrecos: () => Promise.resolve('c.s_sistema.sys_billing_precos'),
+  sysUso: () => Promise.resolve('c.s_sistema.sys_billing_uso'),
+}));
 vi.mock('@databricks/sdk-experimental', () => ({
   WorkspaceClient: class { config = { authenticate: () => Promise.resolve(), getHost: () => Promise.resolve(new URL('https://host.example')) }; },
 }));
@@ -30,6 +34,15 @@ describe('taxaWarehouse', () => {
     sqlSp.mockResolvedValue([['0.9']]);
     await taxaWarehouse('wh-b'); await taxaWarehouse('wh-b');
     expect(sqlSp).toHaveBeenCalledTimes(1);
+  });
+
+  it('reads prices and usage through the minimal views, never the system tables', async () => {
+    sqlSp.mockResolvedValue([['0.9']]);
+    await taxaWarehouse('wh-d');
+    const sql = String(sqlSp.mock.calls[0][0]);
+    expect(sql).toContain('c.s_sistema.sys_billing_precos');
+    expect(sql).toContain('c.s_sistema.sys_billing_uso');
+    expect(sql).not.toContain('system.billing');
   });
 
   it('bounds the HTTP call with a timeout signal', async () => {

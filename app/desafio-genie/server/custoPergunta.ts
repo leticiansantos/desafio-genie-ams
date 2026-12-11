@@ -1,5 +1,5 @@
 import { WorkspaceClient } from '@databricks/sdk-experimental';
-import { sqlSp } from './usoGenie';
+import { sqlSp, sysPrecos, sysUso } from './usoGenie';
 
 /**
  * Estimated warehouse cost of one Genie question, right after the answer.
@@ -39,9 +39,10 @@ export async function taxaWarehouse(wh: string): Promise<Taxa> {
   const dbuHora = DBU_HORA[tamanho] ?? 12;
   let usdDbu = PRECO_REF[tipo]; let fontePreco: Taxa['fontePreco'] = 'referencia'; let leituraFalhou = false;
   try {
-    const r = await sqlSp(`SELECT CAST(p.pricing.default AS DOUBLE) FROM system.billing.list_prices p
+    const [vp, vu] = [await sysPrecos(), await sysUso()];
+    const r = await sqlSp(`SELECT CAST(p.pricing.default AS DOUBLE) FROM ${vp} p
       WHERE p.currency_code = 'USD' AND p.price_end_time IS NULL AND p.sku_name = (
-        SELECT sku_name FROM system.billing.usage WHERE usage_metadata.warehouse_id = :wh AND usage_date >= date_sub(current_date(), 30)
+        SELECT sku_name FROM ${vu} WHERE usage_metadata.warehouse_id = :wh AND usage_date >= date_sub(current_date(), 30)
         ORDER BY usage_date DESC LIMIT 1) LIMIT 1`, [{ name: 'wh', value: wh }]);
     const v = Number(r[0]?.[0]);
     if (v > 0) { usdDbu = v; fontePreco = 'lista'; }

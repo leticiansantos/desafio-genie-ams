@@ -87,6 +87,9 @@ export function tabelaSys(view: string, sistema: string): Promise<string> {
 export function limparCaches() { escolhida.clear(); mediaCache.clear(); nomesCache = null; }
 export const sysAudit = () => tabelaSys('sys_genie_audit', 'system.access.audit');
 export const sysQuery = () => tabelaSys('sys_query_metricas', 'system.query.history');
+/** Billing through the minimal views (this workspace, Genie and warehouse rows only); the system tables only on older installs. */
+export const sysUso = () => tabelaSys('sys_billing_uso', 'system.billing.usage');
+export const sysPrecos = () => tabelaSys('sys_billing_precos', 'system.billing.list_prices');
 const ACOES_PERGUNTA = ['genieStartConversationMessage', 'genieCreateConversationMessage', 'createConversationMessage', 'regenerateConversationMessage', 'createGenieChatResponse'];
 
 export function filtroWorkspaces(): string {
@@ -144,10 +147,11 @@ async function calcularUso(mes: string, ctx: Ctx, diaHoje: string): Promise<Uso>
   // handler, and a failure there (no access to the system tables yet) would be an unhandled rejection.
   // Demo installs keep working without the system tables (their queries are tolerated below).
   const audit = await (ctx.demo ? sysAudit().catch(() => 'system.access.audit') : sysAudit());
+  const usoSys = await (ctx.demo ? sysUso().catch(() => 'system.billing.usage') : sysUso());
   const [uso, perg, parts, nomes, histRows] = await Promise.all([
     tolerar(sqlSp(`SELECT lower(identity_metadata.run_as) AS email, CAST(usage_date AS STRING) AS dia, usage_metadata.genie.surface AS superficie,
         coalesce(usage_metadata.genie.channel, '') AS canal, CAST(SUM(usage_quantity) AS DOUBLE) AS dbu
-      FROM system.billing.usage
+      FROM ${usoSys}
       WHERE billing_origin_product = 'GENIE' AND usage_metadata.genie.surface IN ('GENIE_ONE', 'GENIE_AGENTS')
         AND usage_date BETWEEN CAST(:ini AS DATE) AND CAST(:fim AS DATE) AND identity_metadata.run_as LIKE '%@%' AND usage_quantity > 0${ws}
       GROUP BY ALL`, [{ name: 'ini', value: ja.ini }, { name: 'fim', value: jm.fim }])),
@@ -160,7 +164,7 @@ async function calcularUso(mes: string, ctx: Ctx, diaHoje: string): Promise<Uso>
     nomesWorkspace(),
     // Active people per month, each month counted from day 1 to day 28 (same rule as the official monthly count).
     tolerar(sqlSp(`SELECT date_format(usage_date, 'yyyy-MM') AS mes, COUNT(DISTINCT lower(identity_metadata.run_as)) AS ativos
-      FROM system.billing.usage
+      FROM ${usoSys}
       WHERE billing_origin_product = 'GENIE' AND usage_metadata.genie.surface IN ('GENIE_ONE', 'GENIE_AGENTS')
         AND usage_date BETWEEN CAST(:ini AS DATE) AND CAST(:fim AS DATE) AND day(usage_date) <= 28
         AND identity_metadata.run_as LIKE '%@%' AND usage_quantity > 0${ws}
@@ -246,14 +250,15 @@ async function calcularUso(mes: string, ctx: Ctx, diaHoje: string): Promise<Uso>
 export async function custoPorPessoa(mes: string): Promise<Map<string, { usd: number; consultas: number }>> {
   const jm = janela(mes); const ws = filtroWorkspaces();
   const genie = "(query_source.genie_space_id IS NOT NULL OR client_application IN ('DatabricksGenie', 'Databricks SQL Genie Space'))";
+  const [vq, vu, vp] = [await sysQuery(), await sysUso(), await sysPrecos()];
   const rows = await sqlSp(`WITH q AS (
-      SELECT lower(executed_by) AS email, compute.warehouse_id AS wh, SUM(total_duration_ms) AS ms, COUNT(*) AS n FROM ${await sysQuery()}
+      SELECT lower(executed_by) AS email, compute.warehouse_id AS wh, SUM(total_duration_ms) AS ms, COUNT(*) AS n FROM ${vq}
       WHERE start_time >= CAST(:ini AS TIMESTAMP) AND start_time < date_add(CAST(:fim AS DATE), 1) AND ${genie} AND executed_by LIKE '%@%'${ws}
       GROUP BY ALL),
-    t AS (SELECT compute.warehouse_id AS wh, SUM(total_duration_ms) AS tot FROM ${await sysQuery()}
+    t AS (SELECT compute.warehouse_id AS wh, SUM(total_duration_ms) AS tot FROM ${vq}
       WHERE start_time >= CAST(:ini AS TIMESTAMP) AND start_time < date_add(CAST(:fim AS DATE), 1) AND compute.warehouse_id IS NOT NULL${ws} GROUP BY ALL),
     w AS (SELECT u.usage_metadata.warehouse_id AS wh, SUM(u.usage_quantity * p.pricing.default) AS usd
-      FROM system.billing.usage u JOIN system.billing.list_prices p ON u.sku_name = p.sku_name AND p.currency_code = 'USD'
+      FROM ${vu} u JOIN ${vp} p ON u.sku_name = p.sku_name AND p.currency_code = 'USD'
         AND u.usage_start_time >= p.price_start_time AND (p.price_end_time IS NULL OR u.usage_start_time < p.price_end_time)
       WHERE u.usage_date BETWEEN CAST(:ini AS DATE) AND CAST(:fim AS DATE) AND u.usage_metadata.warehouse_id IS NOT NULL${ws.replace('workspace_id', 'u.workspace_id')} GROUP BY ALL)
     SELECT q.email, CAST(SUM(coalesce(w.usd, 0) * q.ms / NULLIF(t.tot, 0)) AS DOUBLE) AS usd, SUM(q.n) AS n
