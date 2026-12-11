@@ -397,9 +397,9 @@ export function PitchPage() {
             <div data-tour="pitch-modo">
               <div className="eyebrow mb-1.5">{t('pitch.modo')}</div>
               <div className="grid grid-cols-2 gap-2">
-                {([['treino', t('pitch.treino'), t('pitch.treinoDesc')], ['avaliacao', t('pitch.avaliacao'), t('pitch.avaliacaoDesc')]] as const).map(([k, rotulo, d]) => (
-                  <button key={k} type="button" disabled={emCurso} onClick={() => setModo(k)} aria-pressed={modo === k}
-                    className={`rounded-lg border p-3 text-left text-sm transition-colors ${modo === k ? 'border-[var(--brand)] bg-[var(--brand-soft)]' : 'bg-card hover:bg-muted'}`}>
+                {([['treino', t('pitch.treino'), t('pitch.treinoDesc')], ['avaliacao', t('pitch.avaliacao'), cfg.aberto ? t('pitch.avaliacaoDesc') : t('pitch.avaliacaoAbre', { abre: fmtData(cfg.janela.abre) })]] as const).map(([k, rotulo, d]) => (
+                  <button key={k} type="button" disabled={emCurso || (k === 'avaliacao' && !cfg.aberto)} onClick={() => setModo(k)} aria-pressed={modo === k}
+                    className={`rounded-lg border p-3 text-left text-sm transition-colors disabled:cursor-not-allowed disabled:opacity-60 ${modo === k ? 'border-[var(--brand)] bg-[var(--brand-soft)]' : 'bg-card hover:bg-muted'}`}>
                     <span className="block font-medium">{rotulo}</span><span className="block text-xs text-muted-foreground">{d}</span>
                   </button>
                 ))}
