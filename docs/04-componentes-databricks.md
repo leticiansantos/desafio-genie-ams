@@ -11,7 +11,7 @@ Cada funcionalidade do app, o componente Databricks por trás, quem executa (o *
 | Minhas planilhas (passo 3) | **SQL Warehouse** + **Unity Catalog Volumes** | `read_files`, `CREATE TABLE`, volume `u_<pessoa>` em `planilhas_<área>`; Files API | Pessoa | `sql`, `files` | CAN_USE no warehouse; CREATE TABLE e CREATE VOLUME no schema (docs/02) | "Você ainda não tem permissão para guardar planilhas…" |
 | Banca do Genie Pitch (nota) e resumo do pitch | **Model Serving** (modelo hospedado pela Databricks) | `MODEL_DEFAULT` = `databricks-gpt-oss-120b` | Service principal | (recurso do app) | CAN_QUERY no endpoint | O pitch não é avaliado ("A banca não conseguiu avaliar agora") |
 | Descrição das telas do pitch | Model Serving (lê imagens) | `MODEL_FAST` = `databricks-llama-4-maverick` | Service principal | (recurso do app) | CAN_QUERY no endpoint | A banca avalia sem a descrição das telas |
-| Transcrição da fala (STT) | **Unity Gateway** (Gemini) | `MODEL_STT` = `system.ai.gemini-3-5-flash`, `MODEL_STT_TIPO=gateway` (alternativa: Whisper no Model Serving) | Pessoa | `ai-gateway` | EXECUTE no modelo para o grupo de participantes (o admin libera no Unity Gateway) | Sem STT o pitch não abre ("modelo de fala") |
+| Transcrição da fala (STT) | Model Serving com **Whisper** do próprio workspace | `MODEL_STT` = `ams-stt`, `MODEL_STT_TIPO=whisper` (criado com `scripts/registrar_whisper.py`) | Service principal | (recurso do app) | CAN_QUERY no endpoint | Sem STT o pitch não abre ("modelo de fala") |
 | Voz da banca (TTS, opcional) | Navegador ou Model Serving | `MODEL_TTS` vazio = voz do navegador (padrão) | Pessoa (navegador) ou service principal | (recurso do app) | Nenhuma no padrão; CAN_QUERY se houver `MODEL_TTS` | A banca fala com a voz do navegador ou fica em texto |
 | Estado do programa (cadastro, passos, pitches, calendário, CSVs) | **Lakebase** (Postgres) | Projeto `LAKEBASE_PROJECT` | Service principal | (recurso do app) | Criado pelo instalador | O app não inicia |
 | Uso do Genie, Perfis e custo | **System tables** + SQL Warehouse | `system.billing.usage`, `list_prices`; views `sys_genie_audit` e `sys_query_metricas` | Service principal | (recurso do app) | SELECT nas tabelas e views; CAN MONITOR no warehouse | As abas pedem os acessos (os comandos aparecem na tela) |
@@ -25,7 +25,7 @@ Cada funcionalidade do app, o componente Databricks por trás, quem executa (o *
 Observações:
 - **AI Gateway / Unity Gateway** é a porta única para o Genie One, os conectores e o modelo das sugestões: tudo passa com o login da pessoa e aparece na governança do gateway (quem chamou, quando, custo).
 - O Genie (Genie One e Genie Agents) não tem custo de IA até 31/01/2027. As consultas que ele faz usam o SQL Warehouse, que é cobrado.
-- **Sem ADI:** a ArcelorMittal Sistemas, na nuvem Azure, não usa ADI nesta instalação: não há Claude. A banca e a descrição das telas usam modelos hospedados pela Databricks; a transcrição usa o Gemini pelo Unity Gateway (ou, como alternativa, o Whisper do próprio workspace).
+- **Sem ADI:** a ArcelorMittal Sistemas, na nuvem Azure, não usa ADI nesta instalação: não há Claude nem Gemini. Todos os modelos são hospedados pela Databricks ou são o Whisper do próprio workspace.
 
 ## Modelos da ArcelorMittal Sistemas (sem ADI)
 
@@ -33,23 +33,15 @@ Observações:
 |---|---|---|---|
 | Banca e resumo do pitch | `MODEL_DEFAULT` | `databricks-gpt-oss-120b` | Devolve a nota e o resumo em JSON |
 | Descrição das telas | `MODEL_FAST` | `databricks-llama-4-maverick` | Lê a imagem das telas |
-| Transcrição | `MODEL_STT` = `system.ai.gemini-3-5-flash`, `MODEL_STT_TIPO=gateway` | Gemini, pelo Unity Gateway | Ver a seção Transcrição abaixo |
+| Transcrição | `MODEL_STT` = `ams-stt`, `MODEL_STT_TIPO=whisper` | Whisper, em CPU | Ver a seção Whisper abaixo |
 | Voz da banca | `MODEL_TTS` | vazio | Vazio = voz do navegador |
 | Sugestões de perguntas | `MODELO_SUGESTOES` = `system.ai.llama-4-maverick` | Via AI Gateway | Usa o login da pessoa |
 
 Antes da janela do pitch, faça 3 pitches de teste (forte, médio e fraco) em modo teste e confira a ordem das notas e o JSON do resumo. O GPT-OSS é mais generoso com pitches médios: **os embaixadores devem revisar as 10 primeiras notas antes de divulgar o resultado**.
 
-### Transcrição (Gemini pelo Unity Gateway)
+### Whisper (transcrição)
 
-O padrão é o modelo `system.ai.gemini-3-5-flash` chamado pelo Unity Gateway **com o login de cada pessoa** (escopo `ai-gateway`): o uso e a auditoria da transcrição ficam por pessoa, e não há endpoint de Model Serving ligado ao app. No arquivo da instalação: `MODEL_STT=system.ai.gemini-3-5-flash` e `MODEL_STT_TIPO=gateway`. O instalador escreve `DATABRICKS_SERVING_ENDPOINT_STT_TIPO=gateway` e `STT_GATEWAY_MODELO` no app e inclui `ai-gateway` nos escopos do app.
-
-- **Acesso:** o admin do workspace precisa liberar EXECUTE em `system.ai.gemini-3-5-flash` ao grupo `account users` (ou ao grupo de participantes), na tela do Unity Gateway. O instalador testa o modelo com o login de quem instala e lista essa liberação nas pendências do fim.
-- O áudio do pitch vai só para o modelo e não é guardado.
-- Se o modelo não existir ou não responder, o pitch fica sem transcrição; a alternativa é o Whisper abaixo.
-
-### Whisper (alternativa para a transcrição)
-
-Use só se o Gemini não estiver disponível. Crie o endpoint uma vez, na máquina de quem instala, com a Databricks CLI logada:
+Crie o endpoint uma vez, na máquina de quem instala, com a Databricks CLI logada:
 
 ```bash
 python3.10 -m venv /tmp/ams-stt-venv
@@ -82,8 +74,8 @@ Sem o bloco `banca`, a banca é "a banca do Genie", como na versão base.
 ## Checklist de ativação (na ordem)
 
 1. ☐ Modelos `databricks-gpt-oss-120b` e `databricks-llama-4-maverick` disponíveis no workspace (modelos hospedados pela Databricks, sem ADI).
-2. ☐ Transcrição: EXECUTE em `system.ai.gemini-3-5-flash` liberado no Unity Gateway (padrão); só se usar o Whisper: endpoint `ams-stt` criado com `scripts/registrar_whisper.py`.
-3. ☐ Endpoints de Model Serving para `MODEL_DEFAULT` e `MODEL_FAST` (e `MODEL_TTS` só se quiser voz de Model Serving; `MODEL_STT` só no Whisper).
+2. ☐ Endpoint Whisper `ams-stt` criado com `scripts/registrar_whisper.py` (seção Whisper).
+3. ☐ Endpoints de Model Serving para `MODEL_DEFAULT`, `MODEL_FAST` e `MODEL_STT` (e `MODEL_TTS` só se quiser voz de Model Serving).
 4. ☐ Uso de `system.ai.genie_one_mcp` e `system.ai.llama-4-maverick` liberado ao grupo de participantes no Unity Gateway.
 5. ☐ Genie One e Genie Agents (modo Agente) habilitados no workspace.
 6. ☐ Consentimento do Microsoft 365 (docs/03), se os conectores forem usados.
@@ -100,8 +92,7 @@ Sem o bloco `banca`, a banca é "a banca do Genie", como na versão base.
 |---|---|
 | SQL Warehouse | Tempo ligado (as perguntas ao Genie e as planilhas usam o warehouse) |
 | Modelos (banca, telas, STT, sugestões) | Tokens ou tempo do endpoint, no consumo da ArcelorMittal Sistemas |
-| Transcrição (Gemini pelo Unity Gateway) | Tokens, no consumo de quem grava o pitch |
-| Endpoint Whisper (CPU, só se usado) | Tempo ligado; escala a zero quando não é usado |
+| Endpoint Whisper (CPU) | Tempo ligado; escala a zero quando não é usado |
 | Databricks Apps | Tempo em que o app fica ligado |
 | Lakebase | Capacidade do projeto (pequena: só o estado do programa) |
 | Genie One e Genie Agents | Sem custo de IA até 31/01/2027 |
