@@ -1081,12 +1081,22 @@ export async function setupMissoes(kit: Kit) {
     if (JORNADA_DADOS && CHAT_DADOS) rotasConectores(app, { userOf });
     if (CHAT_DADOS) rotasSugestoes(app);
     // Daily question limit: checked before each question goes to Genie (ambassadors are not limited).
+    // The days reserved per person and not yet given back: a question reserved at 23:59 and given back after midnight
+    // goes back to the day it was taken from. Bounded per person (successful questions are never given back).
+    const reservados = new Map<string, string[]>();
     const reservar = async (email: string): Promise<boolean> => {
       if (isEmbaixador(email)) return true;
-      return reservarLimite(kit.lakebase.query.bind(kit.lakebase), S, email, hoje(), (await marcaDe(kit)).limitePerguntasDia);
+      const dia = hoje();
+      const ok = await reservarLimite(kit.lakebase.query.bind(kit.lakebase), S, email, dia, (await marcaDe(kit)).limitePerguntasDia);
+      if (ok) reservados.set(email, [...(reservados.get(email) ?? []), dia].slice(-10));
+      return ok;
     };
     const devolver = async (email: string): Promise<void> => {
-      if (!isEmbaixador(email)) await devolverLimite(kit.lakebase.query.bind(kit.lakebase), S, email, hoje());
+      if (isEmbaixador(email)) return;
+      const dias = reservados.get(email) ?? [];
+      const dia = dias.pop() ?? hoje();
+      if (dias.length) reservados.set(email, dias); else reservados.delete(email);
+      await devolverLimite(kit.lakebase.query.bind(kit.lakebase), S, email, dia);
     };
     if (JORNADA_DADOS && CHAT_DADOS) rotasAgente(app, { q: kit.lakebase.query.bind(kit.lakebase), S, userOf, reservar, devolver });
     if (JORNADA_DADOS && CHAT_DADOS) rotasJornada(app, { q: kit.lakebase.query.bind(kit.lakebase), S, userOf, hoje: (req) => hoje(req), hojeVale: (req) => hojeVale(req), isEmbaixador, wrap, idiomaDe });
