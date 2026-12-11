@@ -279,6 +279,9 @@ const faixaDe = (dias: number): Faixa => (dias >= 10 ? 'intenso' : dias >= 4 ? '
 /** Demo cost per question (US$), only for the fictitious people of the demo installs. */
 const USD_DEMO_POR_PERGUNTA = 0.045;
 
+/** True when an error message is about missing grants. "SELECT" is not a signal: SQL errors echo the query text. */
+export const semPermissaoMsg = (msg: string) => /PERMISSION_DENIED|INSUFFICIENT_PERMISSIONS|permission|not authorized|insufficient|does not have|USE CATALOG|USE SCHEMA/i.test(msg);
+
 const MES = /^\d{4}-(0[1-9]|1[0-2])$/;
 export function rotasUsoGenie(app: Application, ctx: Ctx) {
   const cache = new Map<string, { em: number; v: Promise<Uso> }>();
@@ -300,7 +303,7 @@ export function rotasUsoGenie(app: Application, ctx: Ctx) {
     const mes = typeof req.query.mes === 'string' && MES.test(req.query.mes) ? req.query.mes : mesPadrao(dia);
     try { return await obter(mes, dia, req.query.atualizar === '1'); } catch (e) {
       const msg = (e as Error).message;
-      const semPermissao = /permission|not authorized|insufficient|does not have|USE CATALOG|USE SCHEMA|SELECT/i.test(msg);
+      const semPermissao = semPermissaoMsg(msg);
       res.status(200).json({ erro: msg === 'nao_configurado' ? 'nao_configurado' : semPermissao ? 'permissao' : 'falha', mensagem: msg.slice(0, 400) });
       return null;
     }
@@ -319,7 +322,7 @@ export function rotasUsoGenie(app: Application, ctx: Ctx) {
       const msg = (e as Error).message;
       console.warn('[perfis] custo:', msg.slice(0, 300));
       // Demo installs show the fictitious costs even when the system tables are not readable.
-      if (!u.demo) custoErro = /permission|not authorized|insufficient|does not have|USE CATALOG|USE SCHEMA|SELECT/i.test(msg) ? 'permissao' : 'falha';
+      if (!u.demo) custoErro = semPermissaoMsg(msg) ? 'permissao' : 'falha';
     }
     const ativos = u.pessoas.filter((p) => p.ativoMes);
     const linha = (p: Pessoa) => {

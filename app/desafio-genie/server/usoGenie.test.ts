@@ -45,3 +45,15 @@ describe('tabelaSys', () => {
     } finally { vi.useRealTimers(); }
   });
 });
+
+describe('semPermissaoMsg', () => {
+  it('ignores SQL errors that merely echo SELECT', () => {
+    expect(mod.semPermissaoMsg('[PARSE_SYNTAX_ERROR] Syntax error at or near FROM. SELECT a, FROM t')).toBe(false);
+    expect(mod.semPermissaoMsg('[UNRESOLVED_COLUMN] cannot resolve x. SELECT x FROM t')).toBe(false);
+  });
+  it('recognizes permission errors', () => {
+    expect(mod.semPermissaoMsg('User does not have SELECT on table system.billing.usage')).toBe(true);
+    expect(mod.semPermissaoMsg('[INSUFFICIENT_PERMISSIONS] Insufficient privileges')).toBe(true);
+    expect(mod.semPermissaoMsg('PERMISSION_DENIED: nope')).toBe(true);
+  });
+});
