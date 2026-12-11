@@ -9,6 +9,7 @@ export interface AbaLida { nome: string; grade: (string | null)[][]; formulasSem
 
 /** Limits that keep a hostile or huge workbook from exhausting the container memory. */
 const LIMITE_PARTE = 60 * 1024 * 1024;
+const LIMITE_TOTAL = 150 * 1024 * 1024;
 const MAX_CELULAS = 2_000_000;
 
 function lerZip(buf: Buffer): Map<string, Buffer> {
@@ -17,18 +18,22 @@ function lerZip(buf: Buffer): Map<string, Buffer> {
   let eocd = -1;
   for (let i = buf.length - 22; i >= Math.max(0, buf.length - 65_557); i--) if (buf.readUInt32LE(i) === 0x06054b50) { eocd = i; break; }
   if (eocd < 0) throw new Error('not a zip file');
+  let usado = 0;
   const total = buf.readUInt16LE(eocd + 10); let p = buf.readUInt32LE(eocd + 16);
   for (let n = 0; n < total; n++) {
     if (buf.readUInt32LE(p) !== 0x02014b50) throw new Error('corrupt zip');
-    const metodo = buf.readUInt16LE(p + 10); const tam = buf.readUInt32LE(p + 20);
+    const metodo = buf.readUInt16LE(p + 10); const tam = buf.readUInt32LE(p + 20); const tamReal = buf.readUInt32LE(p + 24);
     const lNome = buf.readUInt16LE(p + 28); const lExtra = buf.readUInt16LE(p + 30); const lCom = buf.readUInt16LE(p + 32);
     const local = buf.readUInt32LE(p + 42); const nome = buf.toString('utf8', p + 46, p + 46 + lNome);
     p += 46 + lNome + lExtra + lCom;
     if (!/^(xl\/(workbook\.xml|sharedStrings\.xml|worksheets\/sheet\d+\.xml|_rels\/workbook\.xml\.rels))$/.test(nome)) continue;
+    // Reject early on the declared size, and keep a total budget across all parts.
+    if (tamReal > LIMITE_PARTE || usado + tamReal > LIMITE_TOTAL) throw new Error('workbook too large (uncompressed size over the limit)');
     const ini = local + 30 + buf.readUInt16LE(local + 26) + buf.readUInt16LE(local + 28);
     const dados = buf.subarray(ini, ini + tam);
     // A small zip can expand to gigabytes (zip bomb): each part is capped when inflated.
-    arquivos.set(nome, metodo === 0 ? Buffer.from(dados) : metodo === 8 ? inflateRawSync(dados, { maxOutputLength: LIMITE_PARTE }) : Buffer.alloc(0));
+    arquivos.set(nome, metodo === 0 ? Buffer.from(dados) : metodo === 8 ? inflateRawSync(dados, { maxOutputLength: Math.min(LIMITE_PARTE, LIMITE_TOTAL - usado) }) : Buffer.alloc(0));
+    usado += arquivos.get(nome)!.length;
   }
   return arquivos;
 }
@@ -66,11 +71,14 @@ export function lerXlsx(buf: Buffer): AbaLida[] {
       let texto: string | null = null;
       if (tipo === 'inlineStr') texto = textoDe(corpo);
       else if (v !== undefined) texto = tipo === 's' ? (ss[Number(v)] ?? null) : tipo === 'b' ? (v === '1' ? 'TRUE' : 'FALSE') : tipo === 'e' ? null : ent(v);
-      if (temFormula && (texto === null || texto === '') && tipo !== 'e') formulasSemValor += 1;
+      // <v></v> is a valid saved empty-string result; only a missing <v> means the formula was never calculated.
+      if (temFormula && v === undefined && tipo !== 'e' && tipo !== 'inlineStr') formulasSemValor += 1;
+      // Empty cells (e.g. a styled XFD1) must not widen the grid: only cells with a value are recorded.
+      if (texto === null || texto === '') continue;
       const r = linhaDe(ref); const col = colunaDe(ref);
       if (r > 1_048_575 || col > 16_383 || col < 0) continue;
       if (++celulas > MAX_CELULAS) throw new Error('workbook too large (more than 2 million cells)');
-      (grade[r] ??= [])[col] = texto === '' ? null : texto;
+      (grade[r] ??= [])[col] = texto;
     }
     for (let i = 0; i < grade.length; i++) grade[i] = Array.from(grade[i] ?? [], (x) => x ?? null);
     abas.push({ nome, grade, formulasSemValor });
