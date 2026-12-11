@@ -31,4 +31,11 @@ describe('taxaWarehouse', () => {
     await taxaWarehouse('wh-b'); await taxaWarehouse('wh-b');
     expect(sqlSp).toHaveBeenCalledTimes(1);
   });
+
+  it('bounds the HTTP call with a timeout signal', async () => {
+    sqlSp.mockResolvedValue([['0.9']]);
+    await taxaWarehouse('wh-c');
+    const init = fetchMock.mock.calls[0][1] as RequestInit;
+    expect(init.signal).toBeInstanceOf(AbortSignal);
+  });
 });

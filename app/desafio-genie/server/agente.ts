@@ -79,7 +79,7 @@ export function rotasAgente(app: Application, { q, S, userOf, reservar, devolver
     const b = Cancelar.safeParse(req.body);
     if (!b.success) { res.status(400).json({ error: 'Pedido inválido' }); return; }
     try {
-      const r = await fetch(url(`/conversations/${b.data.conversationId}/responses/${b.data.responseId}/cancel`), { method: 'POST', headers: { Authorization: `Bearer ${tokenDe(req)}` } });
+      const r = await fetch(url(`/conversations/${b.data.conversationId}/responses/${b.data.responseId}/cancel`), { method: 'POST', headers: { Authorization: `Bearer ${tokenDe(req)}` }, signal: AbortSignal.timeout(10_000) });
       res.status(r.ok ? 200 : 502).json({ ok: r.ok });
     } catch (e) { console.error('[agente] cancelar:', (e as Error).message); res.status(500).json({ error: 'Não foi possível cancelar agora. Tente de novo.' }); }
   });

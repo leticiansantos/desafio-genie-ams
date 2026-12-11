@@ -15,7 +15,7 @@ const api = async <T>(path: string): Promise<T> => {
   const headers = new Headers({ Accept: 'application/json' });
   await cliente.config.authenticate(headers);
   const host = (await cliente.config.getHost()).toString().replace(/\/$/, '');
-  const r = await fetch(`${host}${path}`, { headers });
+  const r = await fetch(`${host}${path}`, { headers, signal: AbortSignal.timeout(15_000) });
   if (!r.ok) throw new Error(`${r.status} ${(await r.text()).slice(0, 300)}`);
   return (await r.json()) as T;
 };
