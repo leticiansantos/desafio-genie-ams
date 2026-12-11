@@ -589,8 +589,9 @@ export async function setupMissoes(kit: Kit) {
     const ideia = (await kit.lakebase.query(`SELECT 1 FROM ${S}.ideia WHERE email = $1`, [email])).rows.length > 0;
     const pe = await pitchesDe(email);
     if (!s.concluida_em && concluiSeCompleta(s, m, { ideia, treino: pe.treino, pitch: pe.avaliado })) {
-      await kit.lakebase.query(`UPDATE ${S}.missao_status SET concluida_em = NOW() WHERE email = $1 AND missao = $2`, [email, m.codigo]);
-      await kit.lakebase.query(`INSERT INTO ${S}.evento (email, tipo, missao) VALUES ($1, 'missao_concluida', $2)`, [email, m.codigo]);
+      // Only the request that really closes the mission records it: two at once must not log it twice.
+      const fechou = await kit.lakebase.query(`UPDATE ${S}.missao_status SET concluida_em = NOW() WHERE email = $1 AND missao = $2 AND concluida_em IS NULL RETURNING 1`, [email, m.codigo]);
+      if (fechou.rows.length) await kit.lakebase.query(`INSERT INTO ${S}.evento (email, tipo, missao) VALUES ($1, 'missao_concluida', $2)`, [email, m.codigo]);
     }
   };
   const abertaOu400 = (req: Request, res: Response): Missao | null => {
