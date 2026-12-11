@@ -25,10 +25,12 @@ function Resultado({ p, cfg, melhor, aviso, onDeNovo, onVoltar }: { p: Pitch; cf
   const [verTexto, setVerTexto] = useState(false);
   const a = p.avaliacao;
   if (p.status === 'sem_fala' || !a) {
+    // Only "no speech" says the microphone is the problem; a voided attempt or one without a score has its own text.
+    const semFala = p.status === 'sem_fala';
     return (
       <Card className="shadow-none"><CardContent className="p-6 space-y-3">
-        <div className="font-display text-xl">{t('pitch.resultado.semFala')}</div>
-        <p className="text-sm text-muted-foreground">{t('pitch.resultado.semFalaTexto')}</p>
+        <div className="font-display text-xl">{semFala ? t('pitch.resultado.semFala') : p.status === 'anulado' ? t('pitch.tentativaAnulada') : t('pitch.resultado.indisponivel')}</div>
+        <p className="text-sm text-muted-foreground">{semFala ? t('pitch.resultado.semFalaTexto') : p.status === 'anulado' ? t('pitch.resultado.anuladoTexto') : t('pitch.resultado.indisponivelTexto')}</p>
         <div className="flex gap-2"><Button variant="outline" onClick={onVoltar}><ArrowLeft className="size-4" />{t('pitch.resultado.voltar')}</Button><Button onClick={onDeNovo}><RotateCcw className="size-4" />{t('pitch.resultado.tentarDeNovo')}</Button></div>
       </CardContent></Card>
     );
