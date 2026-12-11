@@ -155,4 +155,4 @@ export async function postJson<T>(url: string, body: unknown, schema: z.ZodType<
 }
 
 /** Day and month of an ISO date: DD/MM in Portuguese and Spanish, MM/DD in English. */
-export const fmtData = (iso: string) => { const [, m, d] = iso.split('-'); return idiomaAtual() === 'en' ? `${m}/${d}` : `${d}/${m}`; };
+export const fmtData = (iso: string) => { if (!iso) return ''; const [, m, d] = iso.split('-'); return idiomaAtual() === 'en' ? `${m}/${d}` : `${d}/${m}`; };
