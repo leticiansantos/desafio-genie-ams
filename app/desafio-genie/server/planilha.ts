@@ -195,7 +195,7 @@ export function rotasPlanilha(app: Application, { q, S, userOf }: Ctx): void {
       if (!lido.blocos.length) throw new ErroDados(400, 'Não encontrei nenhuma tabela na planilha. Confira se há um cabeçalho e pelo menos 2 linhas com valores.');
       const nomesUsados = new Set<string>();
       for (const [i, b] of lido.blocos.slice(0, MAX_TABELAS).entries()) {
-        const n = normalizarCsv(new TextEncoder().encode(b.csv));
+        const n = normalizarCsv(new TextEncoder().encode(b.csv), true);
         if (!n.colunas.length || n.linhas === 0) continue;
         const sufixo = lido.blocos.length > 1 ? nomeBloco(b.titulo ?? b.aba) : '';
         let nome = sufixo ? `${tabela}_${sufixo}`.slice(0, 90) : tabela;

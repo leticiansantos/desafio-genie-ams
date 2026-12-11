@@ -26,6 +26,13 @@ describe('planilhas de qualquer jeito', () => {
     expect(normalizarColuna(['31/12/2026', '1/2/2027'])).toEqual(['2026-12-31', '2027-02-01']);
     expect(normalizarColuna(['1.234,56', 'abc'])).toEqual(['1.234,56', 'abc']);
     expect(normalizarColuna(['1.5', '2.25'])).toEqual(['1.5', '2.25']);
+    // dot decimals (xlsx values) with exactly 3 places must not be read as thousands
+    expect(normalizarColuna(['0.125', '2.5', '10'])).toEqual(['0.125', '2.5', '10']);
+    expect(normalizarColuna(['1.234', '1.5'])).toEqual(['1.234', '1.5']);
+    expect(normalizarColuna(['1.234,56', '10,5'])).toEqual(['1234.56', '10.5']);
+    expect(normalizarColuna(['R$ 1.234', 'R$ 10'])).toEqual(['1234', '10']);
+    // a lone 1.234 is ambiguous: keeps the Brazilian reading (thousands)
+    expect(normalizarColuna(['1.234'])).toEqual(['1234']);
   });
   it('turns a messy Brazilian CSV into a clean one', () => {
     const r = normalizarCsv(enc('Relatório\n\nMês;Unidade;Custo (R$);;\njan;Juiz de Fora;"1.234,50";;\n;;;;\nfev;Três Marias;980,00;;\n'));
@@ -57,5 +64,15 @@ describe('relatórios em Excel', () => {
   });
   it('ignores blocks too small to be a table', () => {
     expect(blocosDaAba([['so um titulo'], [null], ['a', 'b'], ['1', '2']])).toEqual([]);
+  });
+});
+
+describe('xlsx values', () => {
+  it('keeps a column where every Excel value has 3 decimals', () => {
+    expect(normalizarColuna(['0.125', '1.375'], true)).toEqual(['0.125', '1.375']);
+    expect(normalizarColuna(['1.234'], true)).toEqual(['1.234']);
+    // Text typed the Brazilian way inside the workbook is still converted.
+    expect(normalizarColuna(['1.234,56', '10,5'], true)).toEqual(['1234.56', '10.5']);
+    expect(normalizarColuna(['R$ 1.234', 'R$ 10'], true)).toEqual(['1234', '10']);
   });
 });
