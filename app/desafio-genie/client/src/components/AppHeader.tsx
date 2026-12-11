@@ -40,6 +40,8 @@ export function AppHeader() {
       <div className="max-w-6xl mx-auto h-14 px-3 md:px-6 flex items-center gap-3">
         <NavLink to={'/' + hojeParam()} className="flex items-center gap-2.5 shrink-0" aria-label={t('geral.nav.inicio')}>
           {me && <ClientMark name={me.empresaCurta} logo={me.logo} size={me.jornada === 'dados' ? 25 : 30} largo={me.jornada === 'dados'} />}
+          {/* Business unit logo of the install (MARCA_LOGO_UNIDADE), beside the company one; hidden on narrow screens. */}
+          {me?.logoUnidade && <img src={me.logoUnidade} alt={me.unidadeNome ?? ''} className="hidden sm:block h-6 w-auto max-w-40 object-contain" />}
           <span className="text-muted-foreground/60 text-sm leading-none" aria-hidden>×</span>
           {/* "Seus dados" journey: one line (company logo × Databricks · Desafio Genie), no company name under it. */}
           {me?.jornada === 'dados' ? <AppBrand /> : (

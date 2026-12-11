@@ -191,7 +191,7 @@ function Topo({ titulo, descricao, mostrarNumeros, feitos = 0, inscrito = false 
             <div className="eyebrow text-[var(--brand)]">{t('jornada.eyebrow')}</div>
             <h1 className="mt-1 font-display text-2xl md:text-3xl leading-tight">{titulo}</h1>
           </div>
-          {me?.logoUnidade && <img src={me.logoUnidade} alt={me.unidadeNome ?? ''} className="h-12 sm:h-16 lg:h-20 w-auto shrink-0 object-contain" />}
+          {me?.logoUnidade && <img src={me.logoUnidade} alt={me.unidadeNome ?? ''} className="h-12 sm:h-16 lg:h-20 w-auto max-w-56 shrink-0 object-contain" />}
         </div>
         {mostrarNumeros && linha && <p className="mt-2 text-sm font-medium text-foreground">{linha}{e === 'fase2' && !inscrito && <> <Link to={'/pitch' + hojeParam()} className="text-[var(--brand)] hover:underline">{t('jornada.topo.inscrever')}</Link></>}</p>}
         <p className="mt-1.5 max-w-3xl text-sm text-muted-foreground leading-relaxed">{descricao}</p>

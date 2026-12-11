@@ -91,7 +91,7 @@ function InicioMissoes() {
         eyebrow={t('inicio.eyebrow', { empresa: me.empresaCurta })}
         title={t('inicio.ola', { nome: p.nome.split(' ')[0] ?? '' })}
         description={t('inicio.descricao', { area: p.area, pontos: p.pontos, placar, feitas, total: me.missoes.length })}
-        aside={me.logoUnidade ? <img src={me.logoUnidade} alt={me.unidadeNome ?? ''} className="h-12 sm:h-16 lg:h-20 w-auto max-w-[45vw] object-contain" /> : undefined}
+        aside={me.logoUnidade ? <img src={me.logoUnidade} alt={me.unidadeNome ?? ''} className="h-12 sm:h-16 lg:h-20 w-auto max-w-[min(45vw,14rem)] object-contain" /> : undefined}
         actions={<>
           {me.genieOneUrl && <Button size="sm" asChild><a href={me.genieOneUrl} target="_blank" rel="noreferrer"><ExternalLink className="size-4" />{t('inicio.abrirGenieOne')}</a></Button>}
         </>}
