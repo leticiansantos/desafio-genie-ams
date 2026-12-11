@@ -186,7 +186,7 @@ export function ConfiguracaoPage() {
             ))}</ul>}
             <div className="mt-3 rounded-lg bg-muted/60 p-3 text-xs leading-relaxed space-y-1">
               <p><b>Com o admin do workspace:</b> o grupo de participantes precisa de CAN USE no app, CAN RUN no Genie do programa e CAN USE no warehouse. O install.sh faz isso quando recebe o grupo.</p>
-              <p><b>Com o admin do metastore:</b> leitura de system.billing.usage, system.billing.list_prices, system.access.audit e system.query.history para o service principal do app (abas Uso do Genie e Perfis e custo).</p>
+              <p><b>Com o admin do metastore:</b> o app lê só as views sys_genie_audit, sys_query_metricas, sys_billing_uso e sys_billing_precos, no schema &lt;catálogo&gt;.&lt;schema&gt;_sistema, que o install.sh cria (abas Uso do Genie e Perfis e custo). Se a criação falhar, ele mostra o SQL para o admin.</p>
               <p><b>Genie One das áreas:</b> cada área precisa do seu Genie space com dados reais, compartilhado com as pessoas da área. É lá que o uso conta para a meta.</p>
             </div>
           </div>
