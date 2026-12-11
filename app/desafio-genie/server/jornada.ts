@@ -448,7 +448,13 @@ export function rotasJornada(app: Application, { q, S, userOf, hoje, hojeVale, i
     const noApp = (await q(`SELECT lower(email) AS email, to_char(criado_em AT TIME ZONE 'America/Sao_Paulo', 'YYYY-MM') AS mes,
         COUNT(*) FILTER (WHERE response_id NOT LIKE 'geral-%') AS g1, COUNT(*) AS n FROM ${S}.dados_resposta GROUP BY 1, 2`)
       .catch(() => ({ rows: [] as Record<string, unknown>[] }))).rows;
-    const sistema = await perguntasGenieOne(meses);
+    // A cold warehouse can take minutes: after 8 s the page uses the app's own count. The query keeps running in the
+    // cache, so a later load finds it ready.
+    let espera: ReturnType<typeof setTimeout> | undefined;
+    const sistema = await Promise.race([
+      perguntasGenieOne(meses).catch(() => null),
+      new Promise<null>((ok) => { espera = setTimeout(() => ok(null), 8_000); espera.unref?.(); }),
+    ]).finally(() => clearTimeout(espera));
     const g1Fonte: 'sistema' | 'app' = sistema ? 'sistema' : 'app';
     const g1 = sistema ?? porPessoaMes(noApp.map((x) => ({ ...x, n: x.g1 })));
     const appPor = porPessoaMes(noApp);
