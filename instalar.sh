@@ -43,18 +43,15 @@ tem() { databricks serving-endpoints get "$1" --profile "$PROFILE" >/dev/null 2>
 primeiro() { for n in "$@"; do tem "$n" && { printf '%s' "$n"; return 0; }; done; return 0; }
 MODEL_DEFAULT="$(primeiro databricks-gpt-oss-120b databricks-claude-sonnet-5-5 databricks-claude-sonnet-4-5 databricks-claude-3-7-sonnet)"
 MODEL_FAST="$(primeiro databricks-llama-4-maverick databricks-claude-haiku-5-5 databricks-claude-haiku-4-5)"
-MODEL_STT=""; MODEL_STT_TIPO=""
-if tem ams-stt; then MODEL_STT=ams-stt; MODEL_STT_TIPO=whisper; else MODEL_STT="$(primeiro databricks-gemini-3-5-flash databricks-gemini-2-5-flash)"; fi
-if [ -z "$MODEL_STT" ] && tem missoes-stt; then MODEL_STT=missoes-stt; MODEL_STT_TIPO=whisper; fi
+# Transcription: Gemini through the Unity Gateway with each person's token (no serving endpoint; install.sh tests it and lists the
+# EXECUTE the admin must give). Whisper stays an alternative: MODEL_STT=ams-stt and MODEL_STT_TIPO=whisper in the env file.
+MODEL_STT="system.ai.gemini-3-5-flash"; MODEL_STT_TIPO="gateway"
 MODEL_TTS="$(primeiro pd-tts missoes-tts)"
 echo "  banca do pitch: ${MODEL_DEFAULT:-não encontrado}"
 echo "  leitura de telas: ${MODEL_FAST:-não encontrado}"
-echo "  transcrição: ${MODEL_STT:-não encontrada}${MODEL_STT_TIPO:+ (Whisper)}"
+echo "  transcrição: $MODEL_STT (Unity Gateway, com o login de cada pessoa)"
 echo "  voz da banca: ${MODEL_TTS:-voz do navegador}"
-if [ -z "$MODEL_STT" ]; then
-  echo "  Sem transcrição, o Genie Pitch fica bloqueado. Crie o Whisper com scripts/registrar_whisper.py (cerca de 30 minutos)"
-  echo "  e rode este instalador de novo (docs/04)."
-fi
+echo "  O admin do workspace precisa liberar EXECUTE em $MODEL_STT ao grupo account users (o install.sh lista; docs/04)."
 
 ENV="install/$APP_NAME.env"
 mkdir -p install

@@ -48,7 +48,12 @@ if [ -n "${STT_CONCORRENCIA:-}" ] && ! { [[ "$STT_CONCORRENCIA" =~ ^[1-8]$ ]]; }
   echo "STT_CONCORRENCIA deve ser um inteiro de 1 a 8 (recebido: $STT_CONCORRENCIA); vazio usa 2." >&2; exit 1
 fi
 if [ "$YES" != "--yes" ]; then read -r -p "Continuar? [s/N] " r; [ "$r" = "s" ] || exit 1; fi
-# Whisper served in the workspace (accounts without Gemini): the endpoint must exist before the bundle points to it.
+# Speech to text of the pitch: "gateway" (a system.ai model through the Unity Gateway, with each person's token: no serving endpoint) or "whisper"
+# (served in the workspace, must exist before the bundle points to it); empty = a serving endpoint named in MODEL_STT.
+case "${MODEL_STT_TIPO:-}" in ""|whisper) ;; gateway)
+  [[ "${MODEL_STT:-}" =~ ^system\.ai\.[A-Za-z0-9._-]+$ ]] || { echo "Com MODEL_STT_TIPO=gateway, MODEL_STT deve ser um modelo do Unity Gateway (system.ai.<modelo>, por exemplo system.ai.gemini-3-5-flash); recebido: '${MODEL_STT:-}'." >&2; exit 1; } ;;
+  *) echo "MODEL_STT_TIPO deve ser gateway, whisper ou vazio (recebido: $MODEL_STT_TIPO)." >&2; exit 1 ;;
+esac
 if [ "${MODEL_STT_TIPO:-}" = "whisper" ] && [ -n "${MODEL_STT:-}" ] && ! db serving-endpoints get "$MODEL_STT" >/dev/null 2>&1; then
   echo "O endpoint de transcrição $MODEL_STT não existe neste workspace. Crie-o uma vez com scripts/registrar_whisper.py (ver docs/04-componentes-databricks.md) ou deixe MODEL_STT vazio." >&2
   exit 1
@@ -161,9 +166,14 @@ y = y.replace("__WAREHOUSE_ID__", os.environ["WAREHOUSE_ID"])
 modelos = {"default": "MODEL_DEFAULT", "fast": "MODEL_FAST", "stt": "MODEL_STT", "tts": "MODEL_TTS"}
 env_modelos = ""
 envname = {"default": "DATABRICKS_SERVING_ENDPOINT_NAME", "fast": "DATABRICKS_SERVING_ENDPOINT_FAST", "stt": "DATABRICKS_SERVING_ENDPOINT_STT", "tts": "DATABRICKS_SERVING_ENDPOINT_TTS"}
+stt_gateway = os.environ.get("MODEL_STT_TIPO", "").strip() == "gateway" and os.environ.get("MODEL_STT", "").strip()
 for k, var in modelos.items():
     nome = os.environ.get(var, "").strip()
-    if nome:
+    if k == "stt" and stt_gateway:
+        # Unity Gateway: no serving endpoint resource for the app; the app calls the model with the person's token (ai-gateway scope).
+        y = re.sub(r"[ \t]*# >>> model:stt.*?# <<< model:stt[^\n]*\n", "", y, flags=re.S)
+        env_modelos += f"  - name: DATABRICKS_SERVING_ENDPOINT_STT_TIPO\n    value: \"gateway\"\n  - name: STT_GATEWAY_MODELO\n    value: \"{nome}\"\n"
+    elif nome:
         y = y.replace(f"__{var}__", nome)
         env_modelos += f"  - name: {envname[k]}\n    valueFrom: model-{k}\n"
         if k == "stt" and os.environ.get("MODEL_STT_TIPO", "").strip():
@@ -175,6 +185,9 @@ if os.environ.get("STT_CONCORRENCIA", "").strip():
 assert "__MODEL_" not in y, "modelo sem nome no databricks.yml"
 # Experiment "Pergunte aos seus dados" (CHAT_DADOS=1): Genie One MCP (ai-gateway) and the data map (sql), both with the person's login.
 chat_dados = os.environ.get("CHAT_DADOS") == "1"
+if stt_gateway and not chat_dados:
+    assert "      user_api_scopes:\n        - genie\n" in y, "databricks.yml sem user_api_scopes genie"
+    y = y.replace("      user_api_scopes:\n        - genie\n", "      user_api_scopes:\n        - genie\n        - ai-gateway\n", 1)
 if chat_dados:
     assert "      user_api_scopes:\n        - genie\n" in y, "databricks.yml sem user_api_scopes genie"
     y = y.replace("      user_api_scopes:\n        - genie\n", "      user_api_scopes:\n        - genie\n        - ai-gateway\n        - sql\n" + ("        - files\n" if os.environ.get("JORNADA") == "dados" else ""), 1)
@@ -304,6 +317,15 @@ REVOKE SELECT ON TABLE system.billing.list_prices FROM \`$SP_ID\`;"
   fi
 else
   pend "Não achei o service principal do app $APP_NAME: confira o app e rode ./install.sh de novo para conceder os acessos dele."
+fi
+# Transcription through the Unity Gateway: test it with the installer's own login; the participants need EXECUTE on the model.
+if [ "${MODEL_STT_TIPO:-}" = "gateway" ] && [ -n "${MODEL_STT:-}" ]; then
+  if db api post "/ai-gateway/mlflow/v1/chat/completions?o=$GENIE_ONE_WORKSPACE_ID" --json "{\"model\":\"$MODEL_STT\",\"max_tokens\":200,\"messages\":[{\"role\":\"user\",\"content\":\"Responda só: ok\"}]}" >/dev/null 2>&1; then
+    echo "Transcrição: $MODEL_STT responde pelo Unity Gateway (testado com o seu login)"
+  else
+    pend "Quem instala: $MODEL_STT não respondeu pelo Unity Gateway com o seu login. Confira se o modelo existe neste workspace e se o Unity Gateway está habilitado (docs/04); sem ele o Genie Pitch fica sem transcrição."
+  fi
+  pend "Admin do workspace, na tela do Unity Gateway (docs/04): liberar ao grupo account users o uso (EXECUTE) de $MODEL_STT (transcrição do pitch). Sem isso os participantes não conseguem gravar o pitch."
 fi
 # ACL of the workspace (genie, warehouse, app): a failure becomes a pending item with the exact change, never stops the install.
 acl() { # <objeto> <nivel> <group_name|user_name> <principal>
