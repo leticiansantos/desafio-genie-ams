@@ -25,10 +25,13 @@ async function chamar(alias: Alias, payload: unknown, vaga?: () => Promise<() =>
   const liberar = vaga ? await vaga() : () => {};
   let req: Promise<unknown>;
   try { req = pedido(name, payload); } catch (e) { liberar(); throw e; }
-  void req.then(liberar, liberar);
   // No call waits forever: a slow endpoint must not hang the end of a pitch.
   // A served Whisper on CPU takes about as long as the audio (60 s chunks): it gets more room than the chat models.
   const limite = alias === 'tts' ? 20_000 : alias === 'stt' ? 150_000 : 120_000;
+  // The SDK request has no socket timeout: a stuck connection would hold the slot forever, so a watchdog frees it
+  // some time after the limit (liberar runs once, whichever comes first).
+  const vigia = setTimeout(liberar, limite + 30_000); vigia.unref?.();
+  void req.then(() => { clearTimeout(vigia); liberar(); }, () => { clearTimeout(vigia); liberar(); });
   let timer: ReturnType<typeof setTimeout> | undefined;
   const tempo = new Promise<never>((_ok, falha) => { timer = setTimeout(() => falha(new Error(`Modelo "${alias}" não respondeu em ${limite / 1000} s`)), limite); });
   try { return await Promise.race([req, tempo]); } finally { clearTimeout(timer); }

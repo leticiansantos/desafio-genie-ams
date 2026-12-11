@@ -62,6 +62,22 @@ describe('fila de transcrição do Whisper', () => {
     pedidos[1].ok({ predictions: [{ text: '' }] });
     await vi.advanceTimersByTimeAsync(0);
   });
+
+  it('frees the slot of a connection that never settles, some time after the limit', async () => {
+    vi.stubEnv('STT_CONCORRENCIA', '1');
+    const travado = pendente(); const depois = pendente();
+    let i = 0;
+    request.mockImplementation(() => (i++ === 0 ? travado.p : depois.p));
+    const r1 = transcrever(wav).catch((e: Error) => e);
+    const r2 = transcrever(wav).catch((e: Error) => e);
+    await vi.advanceTimersByTimeAsync(150_000);
+    expect(((await r1) as Error).message).toMatch(/não respondeu/);
+    expect(request).toHaveBeenCalledTimes(1);
+    await vi.advanceTimersByTimeAsync(30_000);
+    expect(request).toHaveBeenCalledTimes(2);
+    depois.ok({ predictions: [{ text: 'Com o Genie One eu pergunto o TMAC por semana.' }] });
+    expect(await r2).toBe('Com o Genie One eu pergunto o TMAC por semana.');
+  });
 });
 
 describe('statusHttp', () => {
