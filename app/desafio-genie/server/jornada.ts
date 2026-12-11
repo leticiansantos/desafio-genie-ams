@@ -293,7 +293,12 @@ export function rotasJornada(app: Application, { q, S, userOf, hoje, isEmbaixado
     const dia = hoje(req);
     res.json({ ativo: true, hoje: dia, fase: faseDe(dia), datas: DATAS, ...(await estado(userOf(req), idiomaDe ? idiomaDe(req) : 'pt')) });
   }));
+  // The pitch sign-up and the step answers belong to a signed-up person: without the sign-up they were lost or left
+  // the person out of the ambassadors' lists (sign-up done = participante.registrado_em).
+  const SEM_CADASTRO = 'Faça o cadastro no início do app (nome e área) antes de continuar.';
+  const cadastrado = async (email: string) => (await q(`SELECT 1 FROM ${S}.participante WHERE email = $1 AND registrado_em IS NOT NULL`, [email])).rows.length > 0;
   app.post('/api/jornada/inscricao', wrap(async (req, res) => {
+    if (!(await cadastrado(userOf(req)))) { res.status(409).json({ error: SEM_CADASTRO }); return; }
     const b = InscricaoSchema.safeParse(req.body);
     if (!b.success) { res.status(400).json({ error: 'Preencha o tema, o problema, a camiseta e a unidade de entrega.' }); return; }
     if (faseDe(hoje(req)) === 'encerrado') { res.status(400).json({ error: 'As inscrições do Genie Pitch terminaram.' }); return; }
@@ -328,6 +333,7 @@ export function rotasJornada(app: Application, { q, S, userOf, hoje, isEmbaixado
     res.json({ ok: true });
   }));
   app.post('/api/jornada/workshop', wrap(async (req, res) => {
+    if (!(await cadastrado(userOf(req)))) { res.status(409).json({ error: SEM_CADASTRO }); return; }
     const ids = new Set([...(CASOS?.workshops ?? []).map((w) => w.id), 'nenhum']);
     const w = typeof (req.body as { workshop?: unknown })?.workshop === 'string' ? (req.body as { workshop: string }).workshop : '';
     if (!ids.has(w)) { res.status(400).json({ error: 'Workshop inválido' }); return; }
@@ -336,6 +342,7 @@ export function rotasJornada(app: Application, { q, S, userOf, hoje, isEmbaixado
   }));
   // "Did you find your data in this answer?": yes marks step 3; no leads to the private spreadsheet upload.
   app.post('/api/jornada/tenho-dados', wrap(async (req, res) => {
+    if (!(await cadastrado(userOf(req)))) { res.status(409).json({ error: SEM_CADASTRO }); return; }
     const b = z.object({ resposta: z.boolean().nullable() }).safeParse(req.body);
     if (!b.success) { res.status(400).json({ error: 'Resposta inválida' }); return; }
     await q(`UPDATE ${S}.participante SET tenho_dados = $2 WHERE email = $1`, [userOf(req), b.data.resposta]);
