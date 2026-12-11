@@ -71,6 +71,9 @@ export function tokenDe(req: Request): string {
   return t;
 }
 
+/** Current month (YYYY-MM) in Brasília time (UTC-3), like hoje() in missoes.ts: after 21h on the last day it is still that month. */
+export const mesBrasilia = (agora = Date.now()) => new Date(agora - 3 * 3600 * 1000).toISOString().slice(0, 7);
+
 // ---------- MCP (JSON-RPC over HTTP; the answer may come as JSON or as server-sent events) ----------
 let seq = 0;
 const sessoes = new Map<string, string>();
@@ -84,6 +87,8 @@ async function rpc(token: string, chave: string, method: string, params: unknown
     body: JSON.stringify({ jsonrpc: '2.0', id: ++seq, method, params }),
   });
   const texto = await r.text();
+  // An expired session comes back as HTTP 400/404: forget it and let ferramenta re-initialize (it handles "session" errors).
+  if ((r.status === 400 || r.status === 404) && sessao) { sessoes.delete(chave); return { rpc: { error: { message: 'session expired' } }, sessao: null }; }
   if (!r.ok) throw new ErroDados(r.status === 401 || r.status === 403 ? 403 : 502, r.status === 403 || r.status === 401
     ? 'O Genie One recusou o acesso. Confira se você tem EXECUTE em system.ai.genie_one_mcp e se autorizou o app.'
     : (console.error('[genie-one]', r.status, texto.slice(0, 300)), r.status === 429 ? 'O Genie One está com muitas perguntas agora. Espere alguns segundos e tente de novo.' : 'O Genie One não respondeu agora. Tente de novo em instantes.'));
@@ -94,7 +99,7 @@ async function rpc(token: string, chave: string, method: string, params: unknown
 }
 
 /** Calls one Genie One tool. Stateless first; if the server asks for a session, initializes once per person and retries. */
-async function ferramenta(token: string, chave: string, name: string, args: Record<string, unknown>) {
+export async function ferramenta(token: string, chave: string, name: string, args: Record<string, unknown>) {
   let { rpc: j } = await rpc(token, chave, 'tools/call', { name, arguments: args });
   if (j.error && /session|initializ/i.test(j.error.message ?? '')) {
     sessoes.delete(chave);
@@ -118,13 +123,26 @@ export async function sqlPessoa(token: string, statement: string, parameters: { 
   const pedir = async (path: string, init?: RequestInit) => {
     const r = await fetch(`${host()}${path}`, { ...init, headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' }, signal: AbortSignal.timeout(60_000) });
     if (r.status === 401 || r.status === 403) throw new ErroDados(403, 'Sem permissão para consultar o warehouse com o seu login (escopo sql ou CAN_USE no warehouse).');
-    return (await r.json()) as Stmt;
+    // A gateway error page (HTML) or a 5xx must become the friendly 502, not a JSON parse error answered as 500.
+    const texto = await r.text();
+    let corpo: (Stmt & { message?: string }) | null = null;
+    try { corpo = JSON.parse(texto) as Stmt & { message?: string }; } catch { corpo = null; }
+    if (!r.ok || !corpo) {
+      console.error('[sql] statements', r.status, texto.slice(0, 200));
+      throw new ErroDados(502, corpo?.message?.slice(0, 300) ?? 'O warehouse não respondeu agora. Tente de novo em instantes.');
+    }
+    return corpo;
   };
   let s = await pedir('/api/2.0/sql/statements', { method: 'POST', body: JSON.stringify({ warehouse_id: wh, statement, parameters, wait_timeout: '30s', on_wait_timeout: 'CONTINUE', format: 'JSON_ARRAY', disposition: 'INLINE' }) });
   const limite = Date.now() + 90_000;
   while ((s.status?.state === 'PENDING' || s.status?.state === 'RUNNING') && Date.now() < limite) {
     await new Promise((ok) => setTimeout(ok, 1500));
     s = await pedir(`/api/2.0/sql/statements/${s.statement_id}`);
+  }
+  // Out of time: stop the statement too, or it keeps the warehouse busy (and a new click starts a second one).
+  if ((s.status?.state === 'PENDING' || s.status?.state === 'RUNNING') && s.statement_id) {
+    void fetch(`${host()}/api/2.0/sql/statements/${s.statement_id}/cancel`, { method: 'POST', headers: { Authorization: `Bearer ${token}` }, signal: AbortSignal.timeout(10_000) })
+      .catch((e: Error) => console.warn('[sql] cancelar:', e.message));
   }
   if (s.status?.state !== 'SUCCEEDED') throw new ErroDados(502, s.status?.error?.message?.slice(0, 300) ?? `consulta ${s.status?.state ?? 'sem resposta'}`);
   return s.result?.data_array ?? [];
@@ -207,8 +225,8 @@ export function rotasDados(app: Application, { q, S, userOf, idiomaDe, isEmbaixa
 
   // Graph of what the person's answers used in the month (only metadata stored by this app).
   app.get('/api/dados/ontologia', rota(async (req, res) => {
-    const mes = typeof req.query.mes === 'string' && /^\d{4}-\d{2}$/.test(req.query.mes) ? req.query.mes : new Date().toISOString().slice(0, 7);
-    const { rows } = await q(`SELECT pergunta, tabelas, fontes, criado_em FROM ${S}.dados_resposta WHERE email = $1 AND to_char(criado_em, 'YYYY-MM') = $2
+    const mes = typeof req.query.mes === 'string' && /^\d{4}-\d{2}$/.test(req.query.mes) ? req.query.mes : mesBrasilia();
+    const { rows } = await q(`SELECT pergunta, tabelas, fontes, criado_em FROM ${S}.dados_resposta WHERE email = $1 AND to_char(criado_em AT TIME ZONE 'America/Sao_Paulo', 'YYYY-MM') = $2
       ORDER BY criado_em DESC LIMIT 500`, [userOf(req), mes]);
     const respostas = rows.map((r) => ({ pergunta: String(r.pergunta), tabelas: (r.tabelas as string[] | null) ?? [], fontes: (r.fontes as Fonte[] | null) ?? [] }));
     res.json({ mes, respostas: respostas.length, perguntas: [...new Set(respostas.map((r) => r.pergunta.trim()))].slice(0, 10), grafo: grafoAcumulado(respostas) });

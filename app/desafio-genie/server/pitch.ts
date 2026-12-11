@@ -5,7 +5,7 @@ import { z } from 'zod';
 import type { Application, Request, Response } from 'express';
 import { chat, descreverTela, despertarStt, despertarVoz, sintetizar, temModelo, transcrever } from './modelos';
 import { idiomaDe, type Idioma } from './textos';
-import { bancaDaInstalacao, MODO_TESTE, type Banca } from './jornada';
+import { bancaDaInstalacao, JORNADA_DADOS, MODO_TESTE, type Banca } from './jornada';
 import { em } from '../shared/casos';
 import { UNIDADES_GANHO, type ContextoGanho } from '../shared/ganhos';
 
@@ -18,6 +18,7 @@ export const DURACAO_MAX = 300;
 const TRECHO_MAX_BYTES = 3 * 1024 * 1024; // 60 s of 16 kHz mono WAV is about 1.9 MB
 const LIMITE_DIA = 20;
 const TELAS_MAX = 12;
+const TELA_SEM_DESCRICAO = 'tela compartilhada (sem descrição)';
 
 export const ABERTURA = 'Olá, eu sou a banca do Genie Pitch. Você tem cinco minutos e eu não vou interromper. Qual é o caso de uso que você vai apresentar? Pode começar.';
 export const ENCERRAMENTO = 'Tempo encerrado. Obrigada, já estou avaliando o seu pitch.';
@@ -213,11 +214,20 @@ O ganho_estimado é o que a pessoa disse que o caso ganha (o número dela, na un
   return ResumoPitch.parse(JSON.parse(raw.slice(raw.indexOf('{'), raw.lastIndexOf('}') + 1)));
 }
 
+/**
+ * Removes the delimiter tags from what the person said or showed, in any spacing or with attributes, so it cannot close
+ * them early. Repeats until nothing changes: a tag split by another tag rejoins after one pass.
+ */
+export const limparDelimitadores = (t: string) => {
+  const tag = /<\s*\/?\s*(transcricao|telas)\b[^>]*>/gi;
+  for (let antes = ''; antes !== t;) { antes = t; t = t.replace(tag, ''); }
+  return t;
+};
+
 export async function avaliar(transcricao: string, telas: string[], segundos: number, modo: string, idioma: Idioma = 'pt', ganho: ContextoGanho | null = null): Promise<AvaliacaoIA> {
-  const limpa = (t: string) => t.replace(/<\/?(transcricao|telas)>/gi, '');
   // The person's baseline and goal: the "Resultados alcançados" criterion is judged against them.
   const medicao = medicaoTexto(ganho);
-  const conteudo = `Duração da fala: ${Math.round(segundos)} segundos.${medicao ? `\n${medicao} No critério "resultado", compare o que a pessoa mostrou com a linha de base e a meta.` : ''}\n\n<transcricao>\n${limpa(transcricao.slice(0, 30_000))}\n</transcricao>\n\n<telas>\n${telas.length ? telas.map((t, i) => `${i + 1}. ${limpa(t)}`).join('\n') : '(nenhuma tela compartilhada)'}\n</telas>`;
+  const conteudo = `Duração da fala: ${Math.round(segundos)} segundos.${medicao ? `\n${medicao} No critério "resultado", compare o que a pessoa mostrou com a linha de base e a meta.` : ''}\n\n<transcricao>\n${limparDelimitadores(transcricao.slice(0, 30_000))}\n</transcricao>\n\n<telas>\n${telas.length ? telas.map((t, i) => `${i + 1}. ${limparDelimitadores(t)}`).join('\n') : '(nenhuma tela compartilhada)'}\n</telas>`;
   let erro: unknown = null;
   for (let tentativa = 0; tentativa < 2; tentativa++) {
     try {
@@ -230,13 +240,32 @@ export async function avaliar(transcricao: string, telas: string[], segundos: nu
       if (faltam.length) throw new Error(`avaliação sem os critérios ${faltam.join(', ')}`);
       // The caps are applied again here, and the criteria shown carry the capped value, so the screen and the score agree.
       // An evidence the panel cites must really be in what the person said or showed; otherwise that criterion is capped.
+      // No evidence at all (or only short words) is not proof either: it is capped too.
       const base = palavras(`${transcricao} ${telas.join(' ')}`);
-      const confere = (ev: string) => { const w = [...palavras(ev)]; return w.length === 0 || w.filter((p) => base.has(p)).length / w.length >= 0.7; };
+      const confere = (ev: string) => { const w = [...palavras(ev)]; return w.length > 0 && w.filter((p) => base.has(p)).length / w.length >= 0.7; };
       const criterios = a.criterios.map((c0) => (confere(c0.evidencia) ? c0 : { ...c0, evidencia: '', nota: Math.min(c0.nota, 40) })).map((c) => ({ ...c, nota: Math.round(c.id === 'clareza' && segundos < 120 ? Math.min(c.nota, 60) : c.id === 'exemplo' && telas.length === 0 ? Math.min(c.nota, 20) : c.nota) }));
       return { ...a, criterios, nota: notaFinal(criterios, segundos, telas.length) };
     } catch (e) { erro = e; console.log('[pitch] avaliação: tentativa', tentativa + 1, 'falhou:', (e as Error).message.slice(0, 200)); }
   }
   throw erro instanceof Error ? erro : new Error('Avaliação inválida');
+}
+
+/** Bytes per second of the only audio accepted: 16 kHz, mono, 16-bit PCM (what client/src/lib/pitchVoz.ts sends). */
+const WAV_BYTES_POR_SEGUNDO = 32_000;
+/**
+ * Seconds of speech in a chunk, or null when it is not the exact WAV the client sends (44-byte header, 16 kHz mono
+ * 16-bit PCM). The duration comes from that fixed rate, never from a header field or the browser.
+ */
+export function segundosDoWav(audio: Buffer): number | null {
+  if (audio.length < 1000) return null;
+  const txt = (o: number) => audio.toString('latin1', o, o + 4);
+  const ok = txt(0) === 'RIFF' && txt(8) === 'WAVE' && txt(12) === 'fmt ' && audio.readUInt32LE(16) === 16
+    && audio.readUInt16LE(20) === 1 && audio.readUInt16LE(22) === 1 && audio.readUInt32LE(24) === 16_000
+    && audio.readUInt32LE(28) === WAV_BYTES_POR_SEGUNDO && audio.readUInt16LE(32) === 2 && audio.readUInt16LE(34) === 16
+    && txt(36) === 'data';
+  if (!ok) return null;
+  const segundos = Math.min(90, (audio.length - 44) / WAV_BYTES_POR_SEGUNDO);
+  return segundos > 0 ? segundos : null;
 }
 
 /** Raw body of an audio chunk, with a size cap (the JSON parser of AppKit ignores non-JSON requests). */
@@ -296,7 +325,8 @@ export function rotasPitch(app: Application, ctx: Ctx): void {
     const treinoLivre = process.env.JORNADA === 'dados' && b.data.modo === 'treino' && d <= j.fecha;
     if (!treinoLivre && (d < j.abre || d > j.fecha)) { res.status(400).json({ error: `O pitch abre de ${j.abre.split('-').reverse().slice(0, 2).join('/')} a ${j.fecha.split('-').reverse().slice(0, 2).join('/')}` }); return; }
     const reg = await q(`SELECT 1 FROM ${S}.participante WHERE email = $1 AND registrado_em IS NOT NULL`, [email]);
-    if (!reg.rows.length) { res.status(403).json({ error: 'Conclua o registro com uma pergunta ao Genie antes do pitch' }); return; }
+    // The "Seus dados" journey registers with the sign-up form (name and area), not with a first question to Genie.
+    if (!reg.rows.length) { res.status(403).json({ error: JORNADA_DADOS ? 'Faça o cadastro no início do app (nome e área) antes do pitch.' : 'Conclua o registro com uma pergunta ao Genie antes do pitch' }); return; }
     // "Seus dados" journey: the pitch is for people signed up (theme, data and T-shirt), so the panel and the prizes have the context.
     if (process.env.JORNADA === 'dados') {
       const ins = await q(`SELECT 1 FROM ${S}.inscricao_pitch WHERE email = $1`, [email]).catch(() => ({ rows: [] as unknown[] }));
@@ -315,16 +345,15 @@ export function rotasPitch(app: Application, ctx: Ctx): void {
     const p = await dono(req, res); if (!p) return;
     if (p.status !== 'em_andamento') { res.status(400).json({ error: 'Pitch já encerrado' }); return; }
     const ordem = Number(req.query.ordem);
-    if (!Number.isInteger(ordem) || ordem < 0 || ordem > 10) { res.status(400).json({ error: 'Trecho inválido' }); return; }
+    // Chunks of about 60 s: one per minute of the longest pitch, plus the last partial one.
+    if (!Number.isInteger(ordem) || ordem < 0 || ordem > Math.ceil(DURACAO_MAX / 60) + 1) { res.status(400).json({ error: 'Trecho inválido' }); return; }
     if (Number(req.header('content-length') ?? 0) > TRECHO_MAX_BYTES) { res.status(413).json({ error: 'Trecho de áudio grande demais' }); return; }
     let audio: Buffer;
     try { audio = await corpoBruto(req, TRECHO_MAX_BYTES); } catch { res.status(413).json({ error: 'Trecho de áudio grande demais' }); return; }
-    if (audio.length < 1000 || audio.subarray(0, 4).toString() !== 'RIFF' || audio.subarray(8, 12).toString() !== 'WAVE') { res.status(400).json({ error: 'Áudio inválido' }); return; }
-    // The duration comes from the audio itself (bytes per second in the WAV header), never from the browser.
-    const bytesPorSegundo = audio.readUInt32LE(28);
-    const segundos = bytesPorSegundo > 0 ? Math.min(90, (audio.length - 44) / bytesPorSegundo) : 0;
-    if (!(segundos > 0)) { res.status(400).json({ error: 'Áudio inválido' }); return; }
-    const texto = await transcrever(audio, idiomaPitch(p.idioma)); // the audio is not kept anywhere
+    const segundos = segundosDoWav(audio);
+    if (segundos === null) { res.status(400).json({ error: 'Áudio inválido' }); return; }
+    // The person's token: in gateway mode the transcription runs with it (usage and audit per person).
+    const texto = await transcrever(audio, idiomaPitch(p.idioma), req.header('x-forwarded-access-token') ?? ''); // the audio is not kept anywhere
     // Only while the pitch is still open: a chunk that arrives after the end is ignored.
     const ok = await q(`INSERT INTO ${S}.pitch_trecho (pitch_id, ordem, texto, segundos)
       SELECT $1, $2, $3, $4 WHERE EXISTS (SELECT 1 FROM ${S}.pitch WHERE id = $1 AND status = 'em_andamento')
@@ -339,8 +368,14 @@ export function rotasPitch(app: Application, ctx: Ctx): void {
     if (!b.success || p.status !== 'em_andamento') { res.status(400).json({ error: 'Imagem inválida' }); return; }
     const telas = z.array(z.string()).catch([]).parse(p.telas);
     if (telas.length >= TELAS_MAX) { res.json({ ok: true, ignorada: true }); return; }
-    const descricao = await descreverTela(b.data.imagem); // the image is dropped here
-    await q(`UPDATE ${S}.pitch SET telas = telas || $2::jsonb WHERE id = $1`, [p.id, JSON.stringify([descricao])]);
+    // Without the vision model (or when it fails) the screen still counts as shared, with a marker instead of a description.
+    let descricao = TELA_SEM_DESCRICAO;
+    if (temModelo('fast')) {
+      try { descricao = await descreverTela(b.data.imagem) || TELA_SEM_DESCRICAO; } // the image is dropped here
+      catch (e) { console.error('[pitch] tela:', (e as Error).message.slice(0, 200)); }
+    }
+    // The cap is checked again in the statement: two screens sent at once never pass TELAS_MAX.
+    await q(`UPDATE ${S}.pitch SET telas = telas || $2::jsonb WHERE id = $1 AND status = 'em_andamento' AND jsonb_array_length(telas) < $3`, [p.id, JSON.stringify([descricao]), TELAS_MAX]);
     res.json({ ok: true });
   }));
 
@@ -349,12 +384,16 @@ export function rotasPitch(app: Application, ctx: Ctx): void {
     // Claims the pitch in one statement: two clicks (or two tabs) never evaluate it twice.
     // An evaluation left half-way (the app restarted) is freed after 5 minutes, so the person can ask again.
     const tomado = await q(`UPDATE ${S}.pitch SET status = 'avaliando', avaliando_em = NOW() WHERE id = $1 AND (status IN ('em_andamento', 'erro')
-      OR (status = 'avaliando' AND (avaliando_em IS NULL OR avaliando_em < NOW() - INTERVAL '5 minutes'))) RETURNING id`, [p.id]);
+      OR (status = 'avaliando' AND (avaliando_em IS NULL OR avaliando_em < NOW() - INTERVAL '5 minutes')))
+      RETURNING id, EXTRACT(EPOCH FROM NOW() - iniciado_em) AS decorrido`, [p.id]);
     if (!tomado.rows.length) { res.status(400).json({ error: 'Pitch já encerrado' }); return; }
+    // Nobody speaks longer than the time since the pitch started (clock of the database), nor than DURACAO_MAX.
+    const decorrido = Number(tomado.rows[0]?.decorrido);
+    const teto = Number.isFinite(decorrido) && decorrido >= 0 ? Math.min(DURACAO_MAX, decorrido) : DURACAO_MAX;
     const trechos = (await q(`SELECT texto, segundos FROM ${S}.pitch_trecho WHERE pitch_id = $1 ORDER BY ordem`, [p.id])).rows;
     const transcricao = trechos.map((t) => s(t.texto)).filter(Boolean).join(' ').trim();
-    const segundos = trechos.reduce((a, t) => a + (s(t.texto).trim() ? n(t.segundos) : 0), 0);
-    const total = Math.min(DURACAO_MAX, Math.round(trechos.reduce((a, t) => a + n(t.segundos), 0)));
+    const segundos = Math.min(teto, trechos.reduce((a, t) => a + (s(t.texto).trim() ? n(t.segundos) : 0), 0));
+    const total = Math.round(Math.min(teto, trechos.reduce((a, t) => a + n(t.segundos), 0)));
     if (transcricao.split(/\s+/).length < 15) {
       await q(`UPDATE ${S}.pitch SET status = 'sem_fala', concluido_em = NOW(), duracao_s = $2, transcricao = $3 WHERE id = $1`, [p.id, total, transcricao]);
       res.json({ ok: true, status: 'sem_fala' }); return;

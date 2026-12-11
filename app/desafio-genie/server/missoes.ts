@@ -7,8 +7,10 @@ import { custoMedioMes, rotasUsoGenie, sqlSp } from './usoGenie';
 import { medirConsultas } from './custoPergunta';
 import { avaliarPergunta } from '../shared/qualidadePergunta';
 import { idiomaDe, traduzirBadge, traduzirRespostas } from './textos';
-import { CASOS, CHAT_DADOS, DADOS_ABAS, DADOS_DDL, host as hostDados, rotasDados } from './genieOne';
-import { AREAS, bancaDaInstalacao, bancaVista, unidadeDaInstalacao, urlLogoUnidade, DATAS, JORNADA_DADOS, JORNADA_DDL, marcaDaInstalacao, programaDaMarca, rotasJornada, textosDaMarca, temFotoCamiseta, urlFotoCamiseta, urlAvatarBanca } from './jornada';
+import { CASOS, CHAT_DADOS, DADOS_ABAS, DADOS_DDL, ErroDados, host as hostDados, rotasDados, tokenDe } from './genieOne';
+import { ID_GENIE, type MensagemValidada, validarMensagemGenie } from './genieMensagem';
+import { AREAS, bancaDaInstalacao, bancaVista, unidadeDaInstalacao, urlLogoUnidade, DATAS, diaExiste, JORNADA_DADOS, JORNADA_DDL, marcaDaInstalacao, programaDaMarca, rotasJornada, textosDaMarca, temFotoCamiseta, urlFotoCamiseta, urlAvatarBanca } from './jornada';
+import { repetirAteConseguir } from './retentar';
 import { rotasPlanilha } from './planilha';
 import { AGENTE_ID, rotasAgente } from './agente';
 import { rotasConectores } from './conectores';
@@ -17,6 +19,7 @@ import { devolverPergunta as devolverLimite, LIMITE_DDL, LIMITE_PADRAO, reservar
 import { rotasGanhos } from './ganhos';
 import { rotasSalas } from './salas';
 import { limiteValido } from '../shared/limite';
+import { rankingDePitches } from '../shared/ranking';
 import { em as emTexto } from '../shared/casos';
 import { aplicarSetup, listarSetores, MODO_WIZARD, montarConfig, progressoSetup, setorExiste, verificarAcessos, type DadosEmpresa } from './setup';
 
@@ -230,8 +233,7 @@ function rankingPitch(kit: Kit): Promise<{ email: string; nota: number; em: stri
 async function lerRankingPitch(kit: Kit): Promise<{ email: string; nota: number; em: string }[]> {
   const { rows } = await kit.lakebase.query(`SELECT DISTINCT ON (email) email, nota, concluido_em FROM ${S}.pitch
     WHERE modo = 'avaliacao' AND status = 'avaliado' AND nota IS NOT NULL ORDER BY email, nota DESC, concluido_em ASC`);
-  return rows.map((r) => ({ email: str(r.email), nota: num(r.nota), em: str(r.concluido_em) }))
-    .sort((a, b) => b.nota - a.nota || a.em.localeCompare(b.em));
+  return rankingDePitches(rows.map((r) => ({ email: str(r.email), nota: num(r.nota), em: str(r.concluido_em) })));
 }
 
 async function calcular(kit: Kit, dia: string = hoje()): Promise<Linha[]> {
@@ -387,7 +389,8 @@ const Publicacao = z.object({
 });
 const Moderacao = z.object({ acao: z.enum(['aprovar', 'recusar', 'destaque', 'tirar_destaque']), motivo: z.string().trim().max(300).optional() });
 const Registro = z.object({ nome: z.string().trim().min(2).max(120), area: z.string().trim().min(2).max(80), consentimento: z.literal(true) });
-const Pergunta = z.object({ pergunta: z.string().trim().min(1).max(2000), conversationId: z.string().max(100).optional(), messageId: z.string().max(100),
+// conversationId and messageId are required: the answer is checked in the person's Genie conversation before it earns anything.
+const Pergunta = z.object({ pergunta: z.string().trim().min(1).max(2000), conversationId: z.string().regex(ID_GENIE), messageId: z.string().regex(ID_GENIE),
   statementIds: z.array(z.string().regex(/^[0-9a-f-]{8,64}$/i)).max(5).default([]) });
 const Quiz = z.object({ resposta: z.string().max(200) });
 const GenieOne = z.object({ texto: z.string().trim().min(5).max(500) });
@@ -545,9 +548,10 @@ async function carregarSetup(kit: Kit) {
 }
 
 export async function setupMissoes(kit: Kit) {
-  try {
+  const preparar = async () => {
     for (const q of [...DDL, ...PITCH_DDL(S), ...(CHAT_DADOS ? DADOS_DDL(S) : []), ...(JORNADA_DADOS ? JORNADA_DDL(S) : [])]) await kit.lakebase.query(q);
-    await copiarDadosAntigos(kit);
+    // Copying an old schema is optional: its failure must not keep the app's own database closed.
+    await copiarDadosAntigos(kit).catch((e: Error) => console.error('[missoes] cópia dos dados antigos:', e.message));
     await carregarEmbaixadores(kit);
     if (MODO_WIZARD) await carregarSetup(kit);
     await carregarAgenda(kit);
@@ -556,8 +560,16 @@ export async function setupMissoes(kit: Kit) {
     setInterval(() => { void carregarEmbaixadores(kit).catch(() => {}); void carregarAgenda(kit).catch(() => {}); }, 60_000).unref();
     BANCO_OK = true;
     console.log(`[missoes] esquema ${S} pronto`);
+  };
+  try {
+    await preparar();
   } catch (err) {
     console.error('[missoes] falha ao preparar o banco:', (err as Error).message);
+    // Lakebase waking up or a timeout on start: keep trying in the background (the routes answer 503 meanwhile) instead of
+    // staying down until someone restarts the app. About 20 minutes in total.
+    void repetirAteConseguir(preparar, [5_000, 10_000, 20_000, 40_000, ...Array<number>(19).fill(60_000)],
+      (e, n) => console.error(`[missoes] falha ao preparar o banco (tentativa ${n}):`, (e as Error).message))
+      .then((ok) => { if (!ok) console.error('[missoes] banco do app indisponível: reinicie o app depois de conferir o Lakebase'); });
   }
   // The ranking of everyone is computed at most every 20 s per day; writes that can change points clear it.
   const SEM_PONTOS = /^\/api\/(dados\/(perguntar|resposta|resultado|historico)|sugestoes|agente\/|conectores|sharepoint\/|pitch\/[^/]+\/(trecho|tela)|jornada\/(pergunta-geral|tenho-dados))/;
@@ -589,8 +601,9 @@ export async function setupMissoes(kit: Kit) {
     const ideia = (await kit.lakebase.query(`SELECT 1 FROM ${S}.ideia WHERE email = $1`, [email])).rows.length > 0;
     const pe = await pitchesDe(email);
     if (!s.concluida_em && concluiSeCompleta(s, m, { ideia, treino: pe.treino, pitch: pe.avaliado })) {
-      await kit.lakebase.query(`UPDATE ${S}.missao_status SET concluida_em = NOW() WHERE email = $1 AND missao = $2`, [email, m.codigo]);
-      await kit.lakebase.query(`INSERT INTO ${S}.evento (email, tipo, missao) VALUES ($1, 'missao_concluida', $2)`, [email, m.codigo]);
+      // Only the request that really closes the mission records it: two at once must not log it twice.
+      const fechou = await kit.lakebase.query(`UPDATE ${S}.missao_status SET concluida_em = NOW() WHERE email = $1 AND missao = $2 AND concluida_em IS NULL RETURNING 1`, [email, m.codigo]);
+      if (fechou.rows.length) await kit.lakebase.query(`INSERT INTO ${S}.evento (email, tipo, missao) VALUES ($1, 'missao_concluida', $2)`, [email, m.codigo]);
     }
   };
   const abertaOu400 = (req: Request, res: Response): Missao | null => {
@@ -642,12 +655,13 @@ export async function setupMissoes(kit: Kit) {
       if (!guard(req, res)) return;
       const d = await dadosSetup(kit);
       const modelo = (k: string) => (process.env[k] ?? '').trim();
+      const sttTipo = modelo('DATABRICKS_SERVING_ENDPOINT_STT_TIPO').toLowerCase();
       res.json({
         modo: MODO_WIZARD ? 'wizard' : 'pronto', concluido: SETUP_OK, dados: d, setores: listarSetores(), progresso: progressoSetup(),
         uc: UC(), appUrl: APP_URL, grupo: process.env.PARTICIPANTES_GROUP ?? '',
         embaixadores: [...EMBAIXADORES.map((e) => ({ email: e, nome: '', fixo: true })), ...[...EMBAIXADORES_APP.entries()].map(([e, n]) => ({ email: e, nome: n, fixo: false }))],
-        modelos: { avaliacao: Boolean(modelo('DATABRICKS_SERVING_ENDPOINT_NAME')), telas: Boolean(modelo('DATABRICKS_SERVING_ENDPOINT_FAST')), transcricao: Boolean(modelo('DATABRICKS_SERVING_ENDPOINT_STT')),
-          transcricaoTipo: modelo('DATABRICKS_SERVING_ENDPOINT_STT_TIPO') === 'whisper' ? 'whisper' : modelo('DATABRICKS_SERVING_ENDPOINT_STT') ? 'gemini' : '', voz: Boolean(modelo('DATABRICKS_SERVING_ENDPOINT_TTS')) },
+        modelos: { avaliacao: Boolean(modelo('DATABRICKS_SERVING_ENDPOINT_NAME')), telas: Boolean(modelo('DATABRICKS_SERVING_ENDPOINT_FAST')), transcricao: Boolean(modelo('DATABRICKS_SERVING_ENDPOINT_STT')) || sttTipo === 'gateway',
+          transcricaoTipo: sttTipo === 'whisper' ? 'whisper' : modelo('DATABRICKS_SERVING_ENDPOINT_STT') || sttTipo === 'gateway' ? 'gemini' : '', voz: Boolean(modelo('DATABRICKS_SERVING_ENDPOINT_TTS')) },
       });
     }));
     app.post('/api/admin/setup', wrap(async (req, res) => {
@@ -682,7 +696,7 @@ export async function setupMissoes(kit: Kit) {
       // Independent reads in parallel: the page load waits for the slowest query, not for the sum of all of them.
       const [, linhas, ideiaR, pe, marca, tourR, pendR] = await Promise.all([
         kit.lakebase.query(`INSERT INTO ${S}.evento (email, tipo) SELECT $1, 'acesso' WHERE NOT EXISTS
-          (SELECT 1 FROM ${S}.evento WHERE email = $1 AND tipo = 'acesso' AND criado_em >= date_trunc('day', NOW()))`, [email]), // one access event per person per day
+          (SELECT 1 FROM ${S}.evento WHERE email = $1 AND tipo = 'acesso' AND criado_em >= date_trunc('day', NOW() AT TIME ZONE 'America/Sao_Paulo') AT TIME ZONE 'America/Sao_Paulo')`, [email]), // one access event per person per day (Brasília day)
         calcularC(hojeVale(req)),
         kit.lakebase.query(`SELECT titulo, problema, pergunta, resultado FROM ${S}.ideia WHERE email = $1`, [email]),
         pitchesDe(email),
@@ -779,11 +793,19 @@ export async function setupMissoes(kit: Kit) {
       const abertas = CFG.missoes.filter((x) => estado(x, dia) === 'aberta');
       const feitas = abertas.length > 1 ? new Set((await kit.lakebase.query(`SELECT missao FROM ${S}.missao_status WHERE email = $1 AND pergunta_ok`, [email])).rows.map((r) => str(r.missao))) : new Set<string>();
       const m = abertas.find((x) => !feitas.has(x.codigo)) ?? missaoAtual(dia);
+      // Only a COMPLETED answer that exists in the person's own conversation counts: the question text and the statements come
+      // from the Genie, never from the request body.
+      let msg: MensagemValidada;
+      try { msg = await validarMensagemGenie(tokenDe(req), process.env.DATABRICKS_GENIE_SPACE_ID ?? '', b.data.conversationId, b.data.messageId); } catch (e) {
+        if (e instanceof ErroDados) { res.status(e.status).json({ error: e.message }); return; }
+        throw e;
+      }
+      const pergunta = msg.pergunta || b.data.pergunta;
       const ins = await kit.lakebase.query(`INSERT INTO ${S}.evento (email, tipo, missao, texto, conversation_id, message_id)
         VALUES ($1, 'pergunta', $2, $3, $4, $5) ON CONFLICT DO NOTHING RETURNING id`,
-        [email, m?.codigo ?? null, b.data.pergunta, b.data.conversationId ?? null, b.data.messageId]);
+        [email, m?.codigo ?? null, pergunta, b.data.conversationId, b.data.messageId]);
       const novo = ins.rows.length > 0;
-      if (novo) void medirPergunta(email, b.data.messageId, b.data.statementIds, b.data.pergunta);
+      if (novo) void medirPergunta(email, b.data.messageId, msg.statementIds, pergunta);
       let registrouAgora = false;
       if (!p.registrado_em) {
         await kit.lakebase.query(`UPDATE ${S}.participante SET registrado_em = NOW() WHERE email = $1`, [email]);
@@ -897,7 +919,7 @@ export async function setupMissoes(kit: Kit) {
       if (s.quiz_ok) { res.json({ ok: true, correta: true }); return; }
       // No attempt limit: the mission is only complete with the right answer, so a cap would lock the person out.
       const correta = [m.quiz.resposta, missaoEm(CFG_IDIOMA.en, m.codigo)?.quiz?.resposta, missaoEm(CFG_IDIOMA.es, m.codigo)?.quiz?.resposta].includes(b.data.resposta);
-      await kit.lakebase.query(`UPDATE ${S}.missao_status SET quiz_resposta = $3, quiz_ok = $4, quiz_tentativas = quiz_tentativas + 1 WHERE email = $1 AND missao = $2`,
+      await kit.lakebase.query(`UPDATE ${S}.missao_status SET quiz_resposta = $3, quiz_ok = quiz_ok OR $4, quiz_tentativas = quiz_tentativas + 1 WHERE email = $1 AND missao = $2`,
         [email, m.codigo, b.data.resposta, correta]);
       await kit.lakebase.query(`INSERT INTO ${S}.evento (email, tipo, missao, texto, detalhe) VALUES ($1, 'quiz', $2, $3, $4)`,
         [email, m.codigo, b.data.resposta, JSON.stringify({ correta })]);
@@ -1064,21 +1086,31 @@ export async function setupMissoes(kit: Kit) {
       const email = userOf(req);
       const [rk, pa] = await Promise.all([rankingPitch(kit), kit.lakebase.query(`SELECT email, nome, area FROM ${S}.participante`)]);
       const pessoa = new Map(pa.rows.map((r) => [str(r.email), { nome: str(r.nome), area: str(r.area) }]));
-      const lista = rk.map((r, i) => ({ posicao: i + 1, nome: pessoa.get(r.email)?.nome ?? '', area: pessoa.get(r.email)?.area ?? '', nota: r.nota, eu: r.email === email }));
+      const lista = rk.map((r, i) => ({ posicao: i + 1, nome: pessoa.get(r.email)?.nome ?? '', area: pessoa.get(r.email)?.area ?? '', nota: r.nota, notaEm: r.em, eu: r.email === email }));
       res.json({ pessoas: lista.slice(0, 250), eu: lista.find((x) => x.eu) ?? null, total: lista.length, premiados: 10, camisetas: 200, abre: DATAS.fase2Inicio, fecha: DATAS.fase2Fim, encerrado: hoje(req) > DATAS.fase2Fim });
     }));
     if (JORNADA_DADOS && CHAT_DADOS) rotasConectores(app, { userOf });
     if (CHAT_DADOS) rotasSugestoes(app);
     // Daily question limit: checked before each question goes to Genie (ambassadors are not limited).
+    // The days reserved per person and not yet given back: a question reserved at 23:59 and given back after midnight
+    // goes back to the day it was taken from. Bounded per person (successful questions are never given back).
+    const reservados = new Map<string, string[]>();
     const reservar = async (email: string): Promise<boolean> => {
       if (isEmbaixador(email)) return true;
-      return reservarLimite(kit.lakebase.query.bind(kit.lakebase), S, email, hoje(), (await marcaDe(kit)).limitePerguntasDia);
+      const dia = hoje();
+      const ok = await reservarLimite(kit.lakebase.query.bind(kit.lakebase), S, email, dia, (await marcaDe(kit)).limitePerguntasDia);
+      if (ok) reservados.set(email, [...(reservados.get(email) ?? []), dia].slice(-10));
+      return ok;
     };
     const devolver = async (email: string): Promise<void> => {
-      if (!isEmbaixador(email)) await devolverLimite(kit.lakebase.query.bind(kit.lakebase), S, email, hoje());
+      if (isEmbaixador(email)) return;
+      const dias = reservados.get(email) ?? [];
+      const dia = dias.pop() ?? hoje();
+      if (dias.length) reservados.set(email, dias); else reservados.delete(email);
+      await devolverLimite(kit.lakebase.query.bind(kit.lakebase), S, email, dia);
     };
     if (JORNADA_DADOS && CHAT_DADOS) rotasAgente(app, { q: kit.lakebase.query.bind(kit.lakebase), S, userOf, reservar, devolver });
-    if (JORNADA_DADOS && CHAT_DADOS) rotasJornada(app, { q: kit.lakebase.query.bind(kit.lakebase), S, userOf, hoje: (req) => hoje(req), isEmbaixador, wrap, idiomaDe });
+    if (JORNADA_DADOS && CHAT_DADOS) rotasJornada(app, { q: kit.lakebase.query.bind(kit.lakebase), S, userOf, hoje: (req) => hoje(req), hojeVale: (req) => hojeVale(req), isEmbaixador, wrap, idiomaDe });
     if (CHAT_DADOS) rotasDados(app, { q: kit.lakebase.query.bind(kit.lakebase), S, userOf, idiomaDe, isEmbaixador, reservar, devolver });
     // Ambassadors: Ganhos (measured gains of the pitch cases), Salas de Genie (read-only inventory) and who hit the daily limit.
     rotasGanhos(app, {
@@ -1132,7 +1164,7 @@ export async function setupMissoes(kit: Kit) {
           atualizado_por = $6, atualizado_em = NOW(), versao = ${S}.missao_agenda.versao + 1`, [codigo, abre, fecha, modo, abrir, quem]);
     };
     const DIA = /^\d{4}-\d{2}-\d{2}$/;
-    const AgendaBody = z.object({ missoes: z.array(z.object({ codigo: z.string(), abre: z.string().regex(DIA), fecha: z.string().regex(DIA), modo: z.enum(['auto', 'manual']) })).min(1) });
+    const AgendaBody = z.object({ missoes: z.array(z.object({ codigo: z.string(), abre: z.string().regex(DIA).refine(diaExiste), fecha: z.string().regex(DIA).refine(diaExiste), modo: z.enum(['auto', 'manual']) })).min(1) });
     app.get('/api/admin/agenda', wrap(async (req, res) => {
       if (!guard(req, res)) return;
       await carregarAgenda(kit);

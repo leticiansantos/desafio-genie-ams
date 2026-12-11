@@ -25,14 +25,27 @@ export function rotasAgente(app: Application, { q, S, userOf, reservar, devolver
   if (!AGENTE_ID) return;
   const url = (p: string) => `${host()}/api/2.0/genie/agents/${AGENTE_ID}${p}`;
 
-  app.post('/api/agente/perguntar', async (req: Request, res: Response) => {
+  // Express 4 does not catch a rejected async handler: without this the request would hang until the proxy gives up.
+  const seguro = (fn: (req: Request, res: Response) => Promise<void>) => (req: Request, res: Response) => {
+    fn(req, res).catch((e: unknown) => {
+      console.error('[agente] erro:', (e as Error).message);
+      if (!res.headersSent) res.status(500).json({ error: 'Erro interno. Tente de novo em instantes.' }); else res.end();
+    });
+  };
+
+  app.post('/api/agente/perguntar', seguro(async (req: Request, res: Response) => {
     const b = Pergunta.safeParse(req.body);
     if (!b.success) { res.status(400).json({ error: 'Escreva uma pergunta.' }); return; }
     // Token first; then the daily allowance (refused questions cost nothing). A request the agent does not take gives it back.
     let tok: string;
     try { tok = tokenDe(req); } catch (e) { res.status((e as ErroDados).status ?? 401).json({ error: (e as Error).message }); return; }
     const email = userOf(req);
-    if (reservar && !(await reservar(email))) { res.status(429).json({ error: MSG_LIMITE }); return; }
+    let livre = true;
+    try { if (reservar) livre = await reservar(email); } catch (e) {
+      console.error('[limites] reservar', (e as Error).message);
+      res.status(503).json({ error: 'O banco do app não respondeu agora. Tente de novo em instantes.' }); return;
+    }
+    if (!livre) { res.status(429).json({ error: MSG_LIMITE }); return; }
     const devolve = () => { if (devolver) void devolver(email).catch((x: Error) => console.error('[limites] devolver', x.message)); };
     const corpo = { input: [{ type: 'message', role: 'user', content: [{ type: 'input_text', text: b.data.pergunta }] }], enable_viz: true,
       ...(b.data.conversationId ? { conversation_id: b.data.conversationId } : {}) };
@@ -73,13 +86,16 @@ export function rotasAgente(app: Application, { q, S, userOf, reservar, devolver
         ON CONFLICT (response_id) DO NOTHING`, [`geral-${turno.responseId}`, userOf(req), turno.conversationId ?? '', b.data.pergunta, tabelasDoTurno(turno), turno.resposta.slice(0, 20000)])
         .catch((e: Error) => console.error('[agente] gravar', e.message));
     }
-  });
+  }));
 
   app.post('/api/agente/cancelar', async (req: Request, res: Response) => {
     const b = Cancelar.safeParse(req.body);
     if (!b.success) { res.status(400).json({ error: 'Pedido inválido' }); return; }
+    // No token is a 401 the person can fix (open the app again), not a generic failure.
+    let tok: string;
+    try { tok = tokenDe(req); } catch (e) { res.status((e as ErroDados).status ?? 401).json({ error: (e as Error).message }); return; }
     try {
-      const r = await fetch(url(`/conversations/${b.data.conversationId}/responses/${b.data.responseId}/cancel`), { method: 'POST', headers: { Authorization: `Bearer ${tokenDe(req)}` } });
+      const r = await fetch(url(`/conversations/${b.data.conversationId}/responses/${b.data.responseId}/cancel`), { method: 'POST', headers: { Authorization: `Bearer ${tok}` }, signal: AbortSignal.timeout(10_000) });
       res.status(r.ok ? 200 : 502).json({ ok: r.ok });
     } catch (e) { console.error('[agente] cancelar:', (e as Error).message); res.status(500).json({ error: 'Não foi possível cancelar agora. Tente de novo.' }); }
   });

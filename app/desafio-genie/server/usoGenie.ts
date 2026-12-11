@@ -26,6 +26,10 @@ export async function sqlSp(statement: string, parameters: { name: string; value
     await new Promise((ok) => setTimeout(ok, 2000));
     r = await pedir(`/api/2.0/sql/statements/${r.statement_id}`, 'GET');
   }
+  // Out of time: stop the statement too, or it keeps running on the warehouse after the app gave up.
+  if ((r.status?.state === 'PENDING' || r.status?.state === 'RUNNING') && r.statement_id) {
+    void pedir(`/api/2.0/sql/statements/${r.statement_id}/cancel`, 'POST').catch((e: Error) => console.warn('[sql] cancelar:', e.message));
+  }
   if (r.status?.state !== 'SUCCEEDED') throw new Error(r.status?.error?.message ?? r.status?.state ?? 'sem resposta');
   const linhas = [...(r.result?.data_array ?? [])];
   let prox = r.result?.next_chunk_internal_link;
@@ -64,17 +68,33 @@ const limpa = (x: string | undefined) => (x ?? '').replace(/[^A-Za-z0-9_.`-]/g, 
 // The views live in a schema of their own (UC_SCHEMA_SISTEMA) that participants cannot read; older installs had them in UC_SCHEMA.
 const SCHEMAS = [limpa(process.env.UC_SCHEMA_SISTEMA), limpa(process.env.UC_SCHEMA)].filter(Boolean);
 const escolhida = new Map<string, Promise<string>>();
-/** The first filtered view that exists (checked once per start), else the system table. */
-function tabelaSys(view: string, sistema: string): Promise<string> {
+/**
+ * The first filtered view that exists, else the system table. Only a "view missing" answer falls back to the system table;
+ * any other probe failure (grant not given yet, cold warehouse timeout, 429) is rethrown and never cached, so the caller
+ * reports permissao/falha for this call and the next call probes again.
+ */
+// Only Unity Catalog's answers for a missing view or schema: a warehouse or endpoint NOT_FOUND is a real failure.
+const VIEW_AUSENTE = /(TABLE_OR_VIEW|SCHEMA)_NOT_FOUND/;
+export function tabelaSys(view: string, sistema: string): Promise<string> {
   const c = escolhida.get(view);
   if (c) return c;
   const v = SCHEMAS.reduce<Promise<string>>((acc, sc) => acc.then((achou) => achou !== sistema ? achou
-    : sqlSp(`SELECT 1 FROM ${sc}.${view} LIMIT 0`).then(() => `${sc}.${view}`, () => sistema)), Promise.resolve(sistema));
+    : sqlSp(`SELECT 1 FROM ${sc}.${view} LIMIT 0`).then(() => `${sc}.${view}`, (e: Error) => {
+      // Unity Catalog may also say NOT_FOUND when USE SCHEMA is missing: look again in 10 minutes, a late grant is picked up.
+      if (VIEW_AUSENTE.test(e.message)) { setTimeout(() => { if (escolhida.get(view) === v) escolhida.delete(view); }, 600_000).unref?.(); return sistema; }
+      throw e;
+    })), Promise.resolve(sistema));
   escolhida.set(view, v);
+  v.catch(() => { if (escolhida.get(view) === v) escolhida.delete(view); });
   return v;
 }
+/** Test hook: forgets every cached lookup. */
+export function limparCaches() { escolhida.clear(); mediaCache.clear(); nomesCache = null; }
 export const sysAudit = () => tabelaSys('sys_genie_audit', 'system.access.audit');
 export const sysQuery = () => tabelaSys('sys_query_metricas', 'system.query.history');
+/** Billing through the minimal views (this workspace, Genie and warehouse rows only); the system tables only on older installs. */
+export const sysUso = () => tabelaSys('sys_billing_uso', 'system.billing.usage');
+export const sysPrecos = () => tabelaSys('sys_billing_precos', 'system.billing.list_prices');
 const ACOES_PERGUNTA = ['genieStartConversationMessage', 'genieCreateConversationMessage', 'createConversationMessage', 'regenerateConversationMessage', 'createGenieChatResponse'];
 
 export function filtroWorkspaces(): string {
@@ -84,9 +104,10 @@ export function filtroWorkspaces(): string {
 
 /** Workspace users (display names) for the people who use Genie but are not in the app; cached for a day. */
 let nomesCache: { em: number; mapa: Map<string, string> } | null = null;
-async function nomesWorkspace(): Promise<Map<string, string>> {
+export async function nomesWorkspace(): Promise<Map<string, string>> {
   if (nomesCache && Date.now() - nomesCache.em < 86_400_000) return nomesCache.mapa;
   const mapa = new Map<string, string>();
+  let falhou = false;
   try {
     cliente ??= new WorkspaceClient({});
     for (let ini = 1; ini < 20_000; ini += 1000) {
@@ -95,8 +116,9 @@ async function nomesWorkspace(): Promise<Map<string, string>> {
       for (const u of r.Resources ?? []) if (u.userName && u.displayName) mapa.set(u.userName.toLowerCase(), u.displayName);
       if (!r.Resources?.length || ini + 1000 > (r.totalResults ?? 0)) break;
     }
-  } catch { /* no permission to list users: the e-mail is shown instead */ }
-  nomesCache = { em: Date.now(), mapa };
+  } catch { falhou = true; /* no permission to list users: the e-mail is shown instead */ }
+  // A failed listing is not cached: the next call tries again instead of showing e-mails for a day.
+  if (!falhou) nomesCache = { em: Date.now(), mapa };
   return mapa;
 }
 
@@ -126,15 +148,20 @@ async function calcularUso(mes: string, ctx: Ctx, diaHoje: string): Promise<Uso>
   const hoje = diaHoje.slice(0, 7);
   const hist = mesesAte(mes > hoje ? mes : hoje); // the whole history up to today, whatever month is open
   const tolerar = <T,>(p: Promise<T[]>): Promise<T[]> => (ctx.demo ? p.catch(() => [] as T[]) : p);
+  // Resolved before the queries start: an await inside the Promise.all list leaves the queries already started without a
+  // handler, and a failure there (no access to the system tables yet) would be an unhandled rejection.
+  // Demo installs keep working without the system tables (their queries are tolerated below).
+  const audit = await (ctx.demo ? sysAudit().catch(() => 'system.access.audit') : sysAudit());
+  const usoSys = await (ctx.demo ? sysUso().catch(() => 'system.billing.usage') : sysUso());
   const [uso, perg, parts, nomes, histRows] = await Promise.all([
     tolerar(sqlSp(`SELECT lower(identity_metadata.run_as) AS email, CAST(usage_date AS STRING) AS dia, usage_metadata.genie.surface AS superficie,
         coalesce(usage_metadata.genie.channel, '') AS canal, CAST(SUM(usage_quantity) AS DOUBLE) AS dbu
-      FROM system.billing.usage
+      FROM ${usoSys}
       WHERE billing_origin_product = 'GENIE' AND usage_metadata.genie.surface IN ('GENIE_ONE', 'GENIE_AGENTS')
         AND usage_date BETWEEN CAST(:ini AS DATE) AND CAST(:fim AS DATE) AND identity_metadata.run_as LIKE '%@%' AND usage_quantity > 0${ws}
       GROUP BY ALL`, [{ name: 'ini', value: ja.ini }, { name: 'fim', value: jm.fim }])),
     tolerar(sqlSp(`SELECT lower(user_identity.email) AS email, COUNT(*) AS n
-      FROM ${await sysAudit()}
+      FROM ${audit}
       WHERE event_date BETWEEN CAST(:ini AS DATE) AND CAST(:fim AS DATE) AND action_name IN (${ACOES_PERGUNTA.map((a) => `'${a}'`).join(', ')})
         AND response.status_code = 200 AND user_identity.email LIKE '%@%'${ws}
       GROUP BY ALL`, [{ name: 'ini', value: jm.ini }, { name: 'fim', value: jm.fim }])),
@@ -142,7 +169,7 @@ async function calcularUso(mes: string, ctx: Ctx, diaHoje: string): Promise<Uso>
     nomesWorkspace(),
     // Active people per month, each month counted from day 1 to day 28 (same rule as the official monthly count).
     tolerar(sqlSp(`SELECT date_format(usage_date, 'yyyy-MM') AS mes, COUNT(DISTINCT lower(identity_metadata.run_as)) AS ativos
-      FROM system.billing.usage
+      FROM ${usoSys}
       WHERE billing_origin_product = 'GENIE' AND usage_metadata.genie.surface IN ('GENIE_ONE', 'GENIE_AGENTS')
         AND usage_date BETWEEN CAST(:ini AS DATE) AND CAST(:fim AS DATE) AND day(usage_date) <= 28
         AND identity_metadata.run_as LIKE '%@%' AND usage_quantity > 0${ws}
@@ -228,14 +255,15 @@ async function calcularUso(mes: string, ctx: Ctx, diaHoje: string): Promise<Uso>
 export async function custoPorPessoa(mes: string): Promise<Map<string, { usd: number; consultas: number }>> {
   const jm = janela(mes); const ws = filtroWorkspaces();
   const genie = "(query_source.genie_space_id IS NOT NULL OR client_application IN ('DatabricksGenie', 'Databricks SQL Genie Space'))";
+  const [vq, vu, vp] = [await sysQuery(), await sysUso(), await sysPrecos()];
   const rows = await sqlSp(`WITH q AS (
-      SELECT lower(executed_by) AS email, compute.warehouse_id AS wh, SUM(total_duration_ms) AS ms, COUNT(*) AS n FROM ${await sysQuery()}
+      SELECT lower(executed_by) AS email, compute.warehouse_id AS wh, SUM(total_duration_ms) AS ms, COUNT(*) AS n FROM ${vq}
       WHERE start_time >= CAST(:ini AS TIMESTAMP) AND start_time < date_add(CAST(:fim AS DATE), 1) AND ${genie} AND executed_by LIKE '%@%'${ws}
       GROUP BY ALL),
-    t AS (SELECT compute.warehouse_id AS wh, SUM(total_duration_ms) AS tot FROM ${await sysQuery()}
+    t AS (SELECT compute.warehouse_id AS wh, SUM(total_duration_ms) AS tot FROM ${vq}
       WHERE start_time >= CAST(:ini AS TIMESTAMP) AND start_time < date_add(CAST(:fim AS DATE), 1) AND compute.warehouse_id IS NOT NULL${ws} GROUP BY ALL),
     w AS (SELECT u.usage_metadata.warehouse_id AS wh, SUM(u.usage_quantity * p.pricing.default) AS usd
-      FROM system.billing.usage u JOIN system.billing.list_prices p ON u.sku_name = p.sku_name AND p.currency_code = 'USD'
+      FROM ${vu} u JOIN ${vp} p ON u.sku_name = p.sku_name AND p.currency_code = 'USD'
         AND u.usage_start_time >= p.price_start_time AND (p.price_end_time IS NULL OR u.usage_start_time < p.price_end_time)
       WHERE u.usage_date BETWEEN CAST(:ini AS DATE) AND CAST(:fim AS DATE) AND u.usage_metadata.warehouse_id IS NOT NULL${ws.replace('workspace_id', 'u.workspace_id')} GROUP BY ALL)
     SELECT q.email, CAST(SUM(coalesce(w.usd, 0) * q.ms / NULLIF(t.tot, 0)) AS DOUBLE) AS usd, SUM(q.n) AS n
@@ -248,11 +276,16 @@ const mediaCache = new Map<string, { em: number; v: Promise<{ usd: number; consu
 export function custoMedioMes(mes: string): Promise<{ usd: number; consultas: number } | null> {
   const c = mediaCache.get(mes);
   if (c && Date.now() - c.em < 3_600_000) return c.v;
-  const v = custoPorPessoa(mes).then((m) => {
+  const v: Promise<{ usd: number; consultas: number } | null> = custoPorPessoa(mes).then((m) => {
     let usd = 0; let consultas = 0;
     for (const x of m.values()) { usd += x.usd; consultas += x.consultas; }
     return consultas ? { usd: usd / consultas, consultas } : null;
-  }).catch((e: Error) => { console.warn('[custo] media do mes:', e.message.slice(0, 200)); return null; });
+  }).catch((e: Error) => {
+    console.warn('[custo] media do mes:', e.message.slice(0, 200));
+    // Do not keep the failure for an hour (only if the entry is still this promise).
+    if (mediaCache.get(mes)?.v === v) mediaCache.delete(mes);
+    return null;
+  });
   mediaCache.set(mes, { em: Date.now(), v });
   return v;
 }
@@ -262,6 +295,9 @@ export type Faixa = 'ocasional' | 'regular' | 'intenso';
 const faixaDe = (dias: number): Faixa => (dias >= 10 ? 'intenso' : dias >= 4 ? 'regular' : 'ocasional');
 /** Demo cost per question (US$), only for the fictitious people of the demo installs. */
 const USD_DEMO_POR_PERGUNTA = 0.045;
+
+/** True when an error message is about missing grants. "SELECT" is not a signal: SQL errors echo the query text. */
+export const semPermissaoMsg = (msg: string) => /PERMISSION_DENIED|INSUFFICIENT_PERMISSIONS|permission|not authorized|insufficient|does not have|USE CATALOG|USE SCHEMA/i.test(msg);
 
 const MES = /^\d{4}-(0[1-9]|1[0-2])$/;
 export function rotasUsoGenie(app: Application, ctx: Ctx) {
@@ -284,7 +320,7 @@ export function rotasUsoGenie(app: Application, ctx: Ctx) {
     const mes = typeof req.query.mes === 'string' && MES.test(req.query.mes) ? req.query.mes : mesPadrao(dia);
     try { return await obter(mes, dia, req.query.atualizar === '1'); } catch (e) {
       const msg = (e as Error).message;
-      const semPermissao = /permission|not authorized|insufficient|does not have|USE CATALOG|USE SCHEMA|SELECT/i.test(msg);
+      const semPermissao = semPermissaoMsg(msg);
       res.status(200).json({ erro: msg === 'nao_configurado' ? 'nao_configurado' : semPermissao ? 'permissao' : 'falha', mensagem: msg.slice(0, 400) });
       return null;
     }
@@ -303,7 +339,7 @@ export function rotasUsoGenie(app: Application, ctx: Ctx) {
       const msg = (e as Error).message;
       console.warn('[perfis] custo:', msg.slice(0, 300));
       // Demo installs show the fictitious costs even when the system tables are not readable.
-      if (!u.demo) custoErro = /permission|not authorized|insufficient|does not have|USE CATALOG|USE SCHEMA|SELECT/i.test(msg) ? 'permissao' : 'falha';
+      if (!u.demo) custoErro = semPermissaoMsg(msg) ? 'permissao' : 'falha';
     }
     const ativos = u.pessoas.filter((p) => p.ativoMes);
     const linha = (p: Pessoa) => {

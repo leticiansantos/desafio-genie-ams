@@ -73,15 +73,23 @@ export function nomesColunas(cab: (string | null)[]): string[] {
 
 const NUM_BR = /^-?\s*(R\$\s*)?\d{1,3}(\.\d{3})+(,\d+)?\s*%?$|^-?\s*(R\$\s*)?\d+,\d+\s*%?$/i;
 const NUM_QUALQUER = /^-?\s*(R\$\s*)?[\d.,]+\s*%?$/i;
+const DOT_DECIMAL = /^-?\s*(R\$\s*)?\d+\.\d+\s*%?$/i;
+const THOUSANDS_ONLY = /^-?\s*(R\$\s*)?\d{1,3}(\.\d{3})+\s*%?$/i;
 const DATA_BR = /^(\d{1,2})\/(\d{1,2})\/(\d{4})$/;
 /** Brazilian numbers (1.234,56 / R$ 10,5 / 12,5%) and dates (31/12/2026) of a column, only when the whole column follows the pattern. */
-export function normalizarColuna(valores: string[]): string[] {
+export function normalizarColuna(valores: string[], doExcel = false): string[] {
   const cheios = valores.filter((v) => !vazio(v)).map((v) => v.trim());
   if (cheios.length === 0) return valores;
   if (cheios.every((v) => DATA_BR.test(v))) {
     return valores.map((v) => { const m = DATA_BR.exec(v.trim()); return m ? `${m[3]}-${m[2].padStart(2, '0')}-${m[1].padStart(2, '0')}` : v; });
   }
-  if (cheios.some((v) => NUM_BR.test(v)) && cheios.every((v) => NUM_QUALQUER.test(v))) {
+  // A value like 2.5 or 0.12 is a dot decimal (xlsx always writes them), so dots are not thousands separators in that column,
+  // unless another value has a comma decimal. A lone 1.234 stays ambiguous and is read as thousands (Brazilian default).
+  const pontoDecimal = cheios.some((v) => DOT_DECIMAL.test(v) && !THOUSANDS_ONLY.test(v));
+  const virgula = cheios.some((v) => v.includes(','));
+  // Excel saves numbers canonically (0.125, 1234.5): there a dot is a thousands separator only next to Brazilian text (1.234,56, R$, %).
+  if (doExcel && !cheios.some((v) => /,|R\$|%/i.test(v))) return valores;
+  if ((!pontoDecimal || virgula) && cheios.some((v) => NUM_BR.test(v)) && cheios.every((v) => NUM_QUALQUER.test(v))) {
     return valores.map((v) => (vazio(v) ? '' : v.replace(/R\$|%|\s/gi, '').replace(/\./g, '').replace(',', '.')));
   }
   return valores;
@@ -92,7 +100,7 @@ const csvCel = (v: string) => `"${v.replace(/"/g, '""')}"`;
  * Any CSV/TXT/TSV as a clean CSV for read_files: UTF-8, comma separator, the real header row, clean column names, no empty
  * rows or columns, Brazilian numbers and dates converted. Returns the CSV and the column names.
  */
-export function normalizarCsv(buf: Uint8Array): { csv: string; colunas: string[]; linhas: number } {
+export function normalizarCsv(buf: Uint8Array, doExcel = false): { csv: string; colunas: string[]; linhas: number } {
   const texto = decodificar(buf);
   const todas = lerCsv(texto, detectarSeparador(texto));
   const { linha, largura } = detectarCabecalho(todas);
@@ -100,7 +108,7 @@ export function normalizarCsv(buf: Uint8Array): { csv: string; colunas: string[]
   const corpo = todas.slice(linha + 1).map((r) => Array.from({ length: largura }, (_, i) => (r[i] ?? '').trim())).filter((r) => r.some((c) => c !== ''));
   const usadas = colunas.map((_, i) => corpo.some((r) => r[i] !== '') || !colunas[i].startsWith('coluna_'));
   const cols = colunas.filter((_, i) => usadas[i]);
-  const porColuna = colunas.map((_, i) => normalizarColuna(corpo.map((r) => r[i])));
+  const porColuna = colunas.map((_, i) => normalizarColuna(corpo.map((r) => r[i]), doExcel));
   const linhas = corpo.map((_, j) => colunas.map((__, i) => porColuna[i][j]).filter((__, i) => usadas[i]));
   return { csv: [cols.map(csvCel).join(','), ...linhas.map((r) => r.map(csvCel).join(','))].join('\n') + '\n', colunas: cols, linhas: linhas.length };
 }

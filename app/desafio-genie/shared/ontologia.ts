@@ -13,6 +13,9 @@ export type TipoAresta = 'usa' | 'cita' | 'junto' | 'fk' | 'linhagem';
 export interface Aresta { de: string; para: string; tipo: TipoAresta; peso: number; coluna?: string }
 export interface Grafo { nos: No[]; arestas: Aresta[] }
 
+/** decodeURIComponent that keeps the raw segment when the escape is malformed (%ZZ). */
+const decodificar = (s: string) => { try { return decodeURIComponent(s); } catch { return s; } };
+
 /** Classifies one link of the answer by its path. Query results (#embed-query_) are not sources: null. */
 export function classificarLink(nome: string, url: string): Fonte | null {
   let u: URL;
@@ -25,7 +28,7 @@ export function classificarLink(nome: string, url: string): Fonte | null {
   if ((id = m(/\/discover\/pages\/([\w-]+)/))) return { tipo: 'page', id, nome, url: limpo };
   if ((id = m(/\/discover\/domains\/([\w-]+)/))) return { tipo: 'dominio', id, nome, url: limpo };
   const dados = /\/explore\/data\/([^/]+)\/([^/]+)\/([^/?#]+)/.exec(p);
-  if (dados) { const fq = dados.slice(1, 4).map(decodeURIComponent).join('.').toLowerCase(); return { tipo: 'tabela', id: fq, nome: fq, url: limpo }; }
+  if (dados) { const fq = dados.slice(1, 4).map(decodificar).join('.').toLowerCase(); return { tipo: 'tabela', id: fq, nome: fq, url: limpo }; }
   if ((id = m(/\/(?:dashboardsv3|dashboards)\/([\w-]+)/))) return { tipo: 'painel', id, nome, url: limpo };
   if ((id = m(/\/genie\/rooms\/([\w-]+)/) ?? m(/\/genie\/spaces\/([\w-]+)/))) return { tipo: 'agente', id, nome, url: limpo };
   if ((id = m(/\/chat\/threads\/([\w-]+)/))) return { tipo: 'conversa', id, nome, url: limpo };
@@ -229,13 +232,18 @@ export function ordenarPeriodos<T>(linhas: T[], rotulo: (x: T) => string): T[] {
 /** A label the chart library can show untouched: it title-cases after any accent ("MineraçãO"), so accents are dropped. */
 export const rotuloSeguro = (s: string) => s.normalize('NFKD').replace(/[\u0300-\u036f]/g, '');
 
+/** Integer period column (ano, mes_venda, fiscal_year): whole underscore-separated tokens, so meses_atraso is not one. */
+const PERIODO_INT = new Set(['ano', 'year', 'mes', 'month', 'trimestre', 'quarter', 'semana', 'week']);
+const periodoInt = (c: { name: string; type_name: string }) => /^(TINYINT|SMALLINT|INT|INTEGER|BIGINT|LONG|SHORT|BYTE)$/.test(c.type_name) && c.name.toLowerCase().split('_').some((t) => PERIODO_INT.has(t));
+
 export function planoGrafico(colunas: { name: string; type_name: string }[], linhas: number, dados: (string | null)[][] = []): PlanoGrafico {
-  const metricasTodas = colunas.filter((c) => NUMERICO.test(c.type_name) && !AUXILIAR.test(c.name)).map((c) => c.name);
+  const colPeriodoInt = colunas.find(periodoInt);
+  const metricasTodas = colunas.filter((c) => NUMERICO.test(c.type_name) && !AUXILIAR.test(c.name) && !periodoInt(c)).map((c) => c.name);
   const tempo = colunas.find((c) => TEMPO.test(c.type_name));
   const textos = colunas.filter((c) => !NUMERICO.test(c.type_name) && !TEMPO.test(c.type_name));
   const valores = (nome: string, rows = dados) => { const i = colunas.findIndex((c) => c.name === nome); return rows.map((r) => String(r[i] ?? '')); };
   const periodo = textos.find((c) => PERIODO_NOME.test(c.name) || (dados.length > 1 && valores(c.name).every((v) => PERIODO_VALOR.test(v.trim()))));
-  let xCol = tempo ?? periodo ?? textos[0];
+  let xCol = tempo ?? periodo ?? colPeriodoInt ?? textos[0];
   let xNumerico = false;
   // Summary rows (TOTAL...) of the category column are left out of the chart.
   const ix0 = xCol ? colunas.indexOf(xCol) : -1;
@@ -244,7 +252,7 @@ export function planoGrafico(colunas: { name: string; type_name: string }[], lin
   const escolher = (ms: string[]) => (ms.find((m) => PERCENTUAL.test(m) && !VARIACAO.test(m)) ?? ms.find((m) => !PERCENTUAL.test(m)) ?? ms[0] ?? null);
   let metricas = metricasTodas;
   let serie: string | null = null;
-  const sequencial0 = Boolean(tempo || periodo);
+  const sequencial0 = Boolean(tempo || periodo || colPeriodoInt);
   const tabela = (): PlanoGrafico => ({ tipo: 'tabela', x: xCol?.name ?? null, metricas, metrica: escolher(metricas), serie: null, sequencial: sequencial0, xNumerico: false, totais: [] });
   if (xCol && !tempo && CHAVE_VALOR.test(ascii(xCol.name))) return tabela();
   if (xCol && itens.length > 1) {

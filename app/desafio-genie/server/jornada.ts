@@ -1,9 +1,13 @@
 import { existsSync, readFileSync, statSync } from 'node:fs';
 import { celCsv } from '../shared/csv';
+import { dataHoraBrasilia, rankingDePitches } from '../shared/ranking';
 import { join } from 'node:path';
 import type { Application, Request, Response } from 'express';
 import { z } from 'zod';
-import { CASOS } from './genieOne';
+import { CASOS, ErroDados, tokenDe } from './genieOne';
+import { ID_GENIE, type MensagemValidada, validarMensagemGenie } from './genieMensagem';
+import { perguntasGenieOne, type PerguntasPorMes } from './perguntasGenieOne';
+import { nomesWorkspace } from './usoGenie';
 import { em, TextoSchema, type Idioma } from '../shared/casos';
 import { GanhoSchema } from '../shared/ganhos';
 
@@ -99,9 +103,11 @@ type ChaveData = keyof typeof DATAS;
 export const MODO_TESTE = { ativo: false };
 const CHAVES: ChaveData[] = ['fase1Fim', 'fase2Inicio', 'fase2Fim'];
 const ISO = /^\d{4}-\d{2}-\d{2}$/;
+/** A real calendar day in YYYY-MM-DD (Date.parse alone turns 2026-02-31 into 3 March). */
+export const diaExiste = (d: string) => ISO.test(d) && !Number.isNaN(Date.parse(`${d}T12:00:00Z`)) && new Date(`${d}T12:00:00Z`).toISOString().slice(0, 10) === d;
 /** Dates in order: phase 1 ends before the pitch opens, and the pitch opens on or before it closes. Returns the problem or null. */
 export function validarDatas(d: Record<string, unknown>): string | null {
-  for (const k of CHAVES) if (typeof d[k] !== 'string' || !ISO.test(d[k]) || Number.isNaN(Date.parse(`${d[k]}T12:00:00Z`))) return `Data inválida: ${k}`;
+  for (const k of CHAVES) if (typeof d[k] !== 'string' || !diaExiste(d[k])) return `Data inválida: ${k}`;
   const x = d as Record<ChaveData, string>;
   if (!(x.fase1Fim < x.fase2Inicio)) return 'O fim da Fase 1 precisa ser antes da abertura do pitch.';
   if (!(x.fase2Inicio <= x.fase2Fim)) return 'A abertura do pitch precisa ser no mesmo dia ou antes do fim.';
@@ -196,7 +202,9 @@ export const JORNADA_DDL = (S: string) => [
 
 interface Ctx {
   q: (text: string, params?: unknown[]) => Promise<{ rows: Record<string, unknown>[] }>;
-  S: string; userOf: (req: Request) => string; hoje: (req: Request) => string; isEmbaixador: (email: string) => boolean;
+  S: string; userOf: (req: Request) => string; hoje: (req: Request) => string;
+  /** The date that counts for writes: an ambassador's simulated ?hoje= only changes what is shown (see hojeVale in missoes.ts). */
+  hojeVale: (req: Request) => string; isEmbaixador: (email: string) => boolean;
   idiomaDe?: (req: Request) => Idioma;
   wrap: (fn: (req: Request, res: Response) => Promise<void>) => (req: Request, res: Response) => Promise<void>;
 }
@@ -212,7 +220,7 @@ export const InscricaoSchema = z.object({
   ganho: GanhoSchema,
 });
 
-export function rotasJornada(app: Application, { q, S, userOf, hoje, isEmbaixador, wrap, idiomaDe }: Ctx): void {
+export function rotasJornada(app: Application, { q, S, userOf, hoje, hojeVale, isEmbaixador, wrap, idiomaDe }: Ctx): void {
   // Dates in force: read now and every minute, so every instance follows a change made in the Calendário tab.
   const alterado: Record<string, { por: string; em: string }> = {};
   const carregarDatas = async () => {
@@ -290,10 +298,15 @@ export function rotasJornada(app: Application, { q, S, userOf, hoje, isEmbaixado
     const dia = hoje(req);
     res.json({ ativo: true, hoje: dia, fase: faseDe(dia), datas: DATAS, ...(await estado(userOf(req), idiomaDe ? idiomaDe(req) : 'pt')) });
   }));
+  // The pitch sign-up and the step answers belong to a signed-up person: without the sign-up they were lost or left
+  // the person out of the ambassadors' lists (sign-up done = participante.registrado_em).
+  const SEM_CADASTRO = 'Faça o cadastro no início do app (nome e área) antes de continuar.';
+  const cadastrado = async (email: string) => (await q(`SELECT 1 FROM ${S}.participante WHERE email = $1 AND registrado_em IS NOT NULL`, [email])).rows.length > 0;
   app.post('/api/jornada/inscricao', wrap(async (req, res) => {
+    if (!(await cadastrado(userOf(req)))) { res.status(409).json({ error: SEM_CADASTRO }); return; }
     const b = InscricaoSchema.safeParse(req.body);
     if (!b.success) { res.status(400).json({ error: 'Preencha o tema, o problema, a camiseta e a unidade de entrega.' }); return; }
-    if (faseDe(hoje(req)) === 'encerrado') { res.status(400).json({ error: 'As inscrições do Genie Pitch terminaram.' }); return; }
+    if (faseDe(hojeVale(req)) === 'encerrado') { res.status(400).json({ error: 'As inscrições do Genie Pitch terminaram.' }); return; }
     const d = b.data;
     const g = d.ganho;
     // The measurement is replaced as a whole on every save; empty fields are stored as null.
@@ -325,6 +338,7 @@ export function rotasJornada(app: Application, { q, S, userOf, hoje, isEmbaixado
     res.json({ ok: true });
   }));
   app.post('/api/jornada/workshop', wrap(async (req, res) => {
+    if (!(await cadastrado(userOf(req)))) { res.status(409).json({ error: SEM_CADASTRO }); return; }
     const ids = new Set([...(CASOS?.workshops ?? []).map((w) => w.id), 'nenhum']);
     const w = typeof (req.body as { workshop?: unknown })?.workshop === 'string' ? (req.body as { workshop: string }).workshop : '';
     if (!ids.has(w)) { res.status(400).json({ error: 'Workshop inválido' }); return; }
@@ -333,18 +347,25 @@ export function rotasJornada(app: Application, { q, S, userOf, hoje, isEmbaixado
   }));
   // "Did you find your data in this answer?": yes marks step 3; no leads to the private spreadsheet upload.
   app.post('/api/jornada/tenho-dados', wrap(async (req, res) => {
+    if (!(await cadastrado(userOf(req)))) { res.status(409).json({ error: SEM_CADASTRO }); return; }
     const b = z.object({ resposta: z.boolean().nullable() }).safeParse(req.body);
     if (!b.success) { res.status(400).json({ error: 'Resposta inválida' }); return; }
     await q(`UPDATE ${S}.participante SET tenho_dados = $2 WHERE email = $1`, [userOf(req), b.data.resposta]);
     res.json({ ok: true });
   }));
   // A question answered by the general Genie Agent (the company "em números" agent) also counts as a question to the data (step 1).
-  const PerguntaGeral = z.object({ messageId: z.string().regex(/^[\w-]{1,80}$/), conversationId: z.string().regex(/^[\w-]{1,80}$/), pergunta: z.string().trim().min(1).max(2000), resposta: z.string().max(20000).default('') });
+  const PerguntaGeral = z.object({ messageId: z.string().regex(ID_GENIE), conversationId: z.string().regex(ID_GENIE), pergunta: z.string().trim().min(1).max(2000), resposta: z.string().max(20000).default('') });
   app.post('/api/jornada/pergunta-geral', wrap(async (req, res) => {
     const b = PerguntaGeral.safeParse(req.body);
     if (!b.success) { res.status(400).json({ error: 'Pergunta inválida' }); return; }
+    // The step counts only for a COMPLETED answer in the person's own conversation of the general space (not a typed id).
+    let msg: MensagemValidada;
+    try { msg = await validarMensagemGenie(tokenDe(req), process.env.GENIE_GERAL_SPACE_ID ?? '', b.data.conversationId, b.data.messageId); } catch (e) {
+      if (e instanceof ErroDados) { res.status(e.status).json({ error: e.message }); return; }
+      throw e;
+    }
     await q(`INSERT INTO ${S}.dados_resposta (response_id, email, conversation_id, pergunta, tabelas, fontes, caso_id, resposta, modo) VALUES ($1, $2, $3, $4, '{}', '[]', 'empresa_geral', $5, 'chat')
-      ON CONFLICT (response_id) DO NOTHING`, [`geral-${b.data.messageId}`, userOf(req), b.data.conversationId, b.data.pergunta, b.data.resposta]);
+      ON CONFLICT (response_id) DO NOTHING`, [`geral-${b.data.messageId}`, userOf(req), b.data.conversationId, msg.pergunta || b.data.pergunta, b.data.resposta]);
     res.json({ ok: true });
   }));
   // Public counters, no names: sign-ups, evaluated pitches and the days to the next date (pitch opening or closing).
@@ -410,6 +431,44 @@ export function rotasJornada(app: Application, { q, S, userOf, hoje, isEmbaixado
       q(`SELECT email, tabela FROM ${S}.planilha`),
       q(`SELECT email, tema, camiseta FROM ${S}.inscricao_pitch`),
     ]);
+    // People who opened the app (one 'acesso' event per day) but never finished the sign-up: one more pending step for the ambassadors.
+    const ac = await q(`SELECT e.email, min(e.criado_em) AS primeiro, max(e.criado_em) AS ultimo, COUNT(*) AS dias FROM ${S}.evento e
+        LEFT JOIN ${S}.participante p ON p.email = e.email WHERE e.tipo = 'acesso' AND p.registrado_em IS NULL GROUP BY e.email ORDER BY max(e.criado_em) DESC`)
+      .catch(() => ({ rows: [] as Record<string, unknown>[] }));
+    const quando = (v: unknown) => (v instanceof Date ? v.toISOString() : txt(v));
+    // Genie One questions per month of the journey (phase 1 month and pitch month), counting the ones asked outside the app
+    // (audit view). Without the system tables, the questions asked in the app are used instead.
+    const meses = [...new Set([DATAS.fase1Fim.slice(0, 7), DATAS.fase2Inicio.slice(0, 7)])];
+    const porPessoaMes = (rows: Record<string, unknown>[]) => {
+      const m: PerguntasPorMes = new Map();
+      for (const x of rows) { const e = txt(x.email).toLowerCase(); const o = m.get(e) ?? {}; o[txt(x.mes)] = (o[txt(x.mes)] ?? 0) + Number(x.n ?? 0); m.set(e, o); }
+      return m;
+    };
+    // Questions asked in the app per person and month (Genie One and the general agent), in Brasília time.
+    const noApp = (await q(`SELECT lower(email) AS email, to_char(criado_em AT TIME ZONE 'America/Sao_Paulo', 'YYYY-MM') AS mes,
+        COUNT(*) FILTER (WHERE response_id NOT LIKE 'geral-%') AS g1, COUNT(*) AS n FROM ${S}.dados_resposta GROUP BY 1, 2`)
+      .catch(() => ({ rows: [] as Record<string, unknown>[] }))).rows;
+    // A cold warehouse can take minutes: after 8 s the page uses the app's own count. The query keeps running in the
+    // cache, so a later load finds it ready.
+    let espera: ReturnType<typeof setTimeout> | undefined;
+    const sistema = await Promise.race([
+      perguntasGenieOne(meses).catch(() => null),
+      new Promise<null>((ok) => { espera = setTimeout(() => ok(null), 8_000); espera.unref?.(); }),
+    ]).finally(() => clearTimeout(espera));
+    const g1Fonte: 'sistema' | 'app' = sistema ? 'sistema' : 'app';
+    const g1 = sistema ?? porPessoaMes(noApp.map((x) => ({ ...x, n: x.g1 })));
+    const appPor = porPessoaMes(noApp);
+    const porMes = (e: string) => meses.map((m) => g1.get(e.toLowerCase())?.[m] ?? 0);
+    const appMes = (e: string) => meses.map((m) => appPor.get(e.toLowerCase())?.[m] ?? 0);
+    const semCadastro = ac.rows.map((x) => ({ email: txt(x.email), primeiroAcesso: quando(x.primeiro), ultimoAcesso: quando(x.ultimo), dias: Number(x.dias ?? 0), g1Meses: porMes(txt(x.email)) }))
+      .filter((x) => x.email && !isEmbaixador(x.email));
+    // People who asked Genie One (outside the app) but never opened it: they count as users of the program too.
+    const conhecidos = new Set([...pa.rows.map((p) => txt(p.email).toLowerCase()), ...ac.rows.map((x) => txt(x.email).toLowerCase())]);
+    const candidatos = sistema ? [...sistema.keys()].filter((e) => !conhecidos.has(e) && !isEmbaixador(e)) : [];
+    const nomes = candidatos.length ? await nomesWorkspace().catch(() => new Map<string, string>()) : new Map<string, string>();
+    const total1 = (xs: number[]) => xs.reduce((t, n) => t + n, 0);
+    const soGenieOne = candidatos.map((e) => ({ email: e, nome: nomes.get(e) ?? '', g1Meses: porMes(e) })).filter((x) => total1(x.g1Meses) > 0)
+      .sort((a, b) => total1(b.g1Meses) - total1(a.g1Meses));
     const respPor = new Map<string, RespostaVista[]>();
     const nPerg = new Map<string, number>();
     for (const x of r.rows) {
@@ -433,7 +492,8 @@ export function rotasJornada(app: Application, { q, S, userOf, hoje, isEmbaixado
       if (ck.planilha) a.planilhas += 1; if (ck.inscricao) a.inscritos += 1; if (ck.concluida) a.concluiram += 1;
       areas.set(nome, a);
       return { email: e, nome: txt(p.nome), area: nome, genieOne: ck.perguntaGenieOne, agente: ck.perguntaAgente, dados: ck.dados, planilha: ck.planilha,
-        inscricao: ck.inscricao, tema: insc.get(e)?.tema ?? null, feitos: ck.feitos, perguntas: nPerg.get(e) ?? 0 };
+        inscricao: ck.inscricao, tema: insc.get(e)?.tema ?? null, feitos: ck.feitos, perguntas: nPerg.get(e) ?? 0,
+        g1Meses: porMes(e), appMeses: appMes(e) };
     }).sort((x, y) => y.feitos - x.feitos || x.nome.localeCompare(y.nome));
     const lista = [...areas.values()].sort((x, y) => y.cadastrados - x.cadastrados);
     const total = zero();
@@ -448,7 +508,7 @@ export function rotasJornada(app: Application, { q, S, userOf, hoje, isEmbaixado
       contar(`SELECT COUNT(*) AS n FROM ${S}.interesse_workshop`),
     ]);
     const perguntas = { genieOne: r.rows.reduce((t, x) => t + Number(x.n1 ?? 0), 0), agente: r.rows.reduce((t, x) => t + Number(x.nag ?? 0), 0) };
-    res.json({ fase: faseDe(hoje(req)), datas: DATAS, total, areas: lista, pessoas, tamanhos, extras: { avaliados, resultados, interesse, perguntas } });
+    res.json({ fase: faseDe(hoje(req)), datas: DATAS, total, areas: lista, pessoas, semCadastro, soGenieOne, genieOneMeses: meses, genieOneFonte: g1Fonte, tamanhos, extras: { avaliados, resultados, interesse, perguntas } });
   }));
   // Ambassadors: the Genie Pitch sign-ups with theme, data and T-shirt (CSV, Excel-friendly). The prize goes to the top 200 of the ranking.
   app.get('/api/jornada/inscricoes.csv', wrap(async (req, res) => {
@@ -456,18 +516,17 @@ export function rotasJornada(app: Application, { q, S, userOf, hoje, isEmbaixado
     const { rows } = await q(`SELECT i.email, p.nome, p.area, i.tema, i.caso_id, i.fonte_dados, i.problema, i.camiseta, i.unidade, i.criado_em, i.atualizado_em
       FROM ${S}.inscricao_pitch i LEFT JOIN ${S}.participante p ON p.email = i.email ORDER BY i.criado_em`);
     // Position in the pitch ranking (best evaluated score, then the earliest): the T-shirt goes to the top 200, the kit to the top 10.
-    const rk = (await q(`SELECT DISTINCT ON (email) email, nota, concluido_em FROM ${S}.pitch WHERE modo = 'avaliacao' AND status = 'avaliado' AND nota IS NOT NULL
+    const rk = rankingDePitches((await q(`SELECT DISTINCT ON (email) email, nota, concluido_em FROM ${S}.pitch WHERE modo = 'avaliacao' AND status = 'avaliado' AND nota IS NOT NULL
       ORDER BY email, nota DESC, concluido_em ASC`).catch(() => ({ rows: [] as Record<string, unknown>[] }))).rows
-      .map((r) => ({ email: txt(r.email), nota: Number(r.nota), em: r.concluido_em instanceof Date ? r.concluido_em.toISOString() : txt(r.concluido_em) }))
-      .sort((x, y) => y.nota - x.nota || x.em.localeCompare(y.em));
-    const pos = new Map(rk.map((r, i) => [r.email, { posicao: i + 1, nota: r.nota }]));
+      .map((r) => ({ email: txt(r.email), nota: Number(r.nota), em: r.concluido_em instanceof Date ? r.concluido_em.toISOString() : txt(r.concluido_em) })));
+    const pos = new Map(rk.map((r, i) => [r.email, { posicao: i + 1, nota: r.nota, em: r.em }]));
     const premio = (e: string) => { const p = pos.get(e); return !p ? 'sem pitch avaliado' : p.posicao <= 10 ? 'top 10: camiseta + kit + curso' : p.posicao <= 200 ? 'camiseta' : 'sem prêmio'; };
     const cel = celCsv;
     res.setHeader('Content-Type', 'text/csv; charset=utf-8');
     res.setHeader('Content-Disposition', 'attachment; filename="inscricoes-genie-pitch.csv"');
-    res.send('\ufeff' + ['email;nome;area;tema;caso;dados;problema;camiseta;unidade;inscrito_em;atualizado_em;posicao_ranking;nota;premio',
+    res.send('\ufeff' + ['email;nome;area;tema;caso;dados;problema;camiseta;unidade;inscrito_em;atualizado_em;posicao_ranking;nota;premio;nota_em',
       ...rows.map((r) => [r.email, r.nome, r.area, r.tema, r.caso_id, r.fonte_dados, r.problema, r.camiseta, r.unidade, r.criado_em, r.atualizado_em,
-        pos.get(txt(r.email))?.posicao ?? '', pos.get(txt(r.email))?.nota ?? '', premio(txt(r.email))].map(cel).join(';'))].join('\r\n'));
+        pos.get(txt(r.email))?.posicao ?? '', pos.get(txt(r.email))?.nota ?? '', premio(txt(r.email)), dataHoraBrasilia(pos.get(txt(r.email))?.em ?? '')].map(cel).join(';'))].join('\r\n'));
   }));
 }
 

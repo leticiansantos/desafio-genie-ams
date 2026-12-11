@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { ordenarPeriodos, rotuloSeguro, citarNumerado, fontesDaResposta, grafoAcumulado, planoGrafico, grafoDaResposta, limparResposta, paraStatement, passosDoTexto, tabelasDoSql } from './ontologia';
+import { classificarLink, ordenarPeriodos, rotuloSeguro, citarNumerado, fontesDaResposta, grafoAcumulado, planoGrafico, grafoDaResposta, limparResposta, paraStatement, passosDoTexto, tabelasDoSql } from './ontologia';
 
 const H = 'https://exemplo.cloud.databricks.com';
 // Trimmed from a real genie_poll_response final_answer (synthetic test ontology).
@@ -124,6 +124,15 @@ describe('planoGrafico', () => {
     expect(planoGrafico(esc, 4, [['1', '1171', 'Tradicional'], ['5', '2499', 'Tradicional'], ['35', '12457', 'SAP BDC'], ['50', '17436', 'SAP BDC']]))
       .toMatchObject({ tipo: 'linha', x: 'qtd_tabelas', xNumerico: true, metrica: 'total_trad_usd_mes' });
   });
+  it('an INT column named like a period is the axis, not a metric', () => {
+    expect(planoGrafico([c('ano', 'INT'), c('receita', 'DOUBLE')], 3, [['2023', '10'], ['2024', '12'], ['2025', '15']]))
+      .toMatchObject({ x: 'ano', xNumerico: false, sequencial: true, metricas: ['receita'] });
+    expect(planoGrafico([c('fiscal_year', 'BIGINT'), c('receita', 'DOUBLE')], 2, [['2024', '1'], ['2025', '2']])).toMatchObject({ x: 'fiscal_year', metricas: ['receita'] });
+  });
+  it('whole tokens only: meses_atraso stays a metric', () => {
+    const p = planoGrafico([c('meses_atraso', 'INT'), c('total', 'INT')], 3, [['1', '5'], ['2', '6'], ['3', '7']]);
+    expect(p.metricas).toEqual(['meses_atraso', 'total']);
+  });
 });
 describe('arredondarTabelas', () => {
   it('rounds raw floats only in table rows', () => {
@@ -166,5 +175,12 @@ describe('planoGrafico unidades e escalas', () => {
 describe('datas simples nas tabelas', () => {
   it('formats plain ISO dates in table rows', () => {
     expect(limparTabelasMd('| FT1 | 2026-12-05 | 10 |')).toBe('| FT1 | 05/12/2026 | 10 |');
+  });
+});
+
+describe('classificarLink with a malformed escape', () => {
+  it('does not throw on %ZZ and keeps the raw segment', () => {
+    const f = classificarLink('t', 'https://h.azuredatabricks.net/explore/data/a%ZZ/b/c');
+    expect(f).toMatchObject({ tipo: 'tabela', id: 'a%zz.b.c' });
   });
 });

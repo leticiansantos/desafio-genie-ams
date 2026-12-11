@@ -1,5 +1,5 @@
 import { WorkspaceClient } from '@databricks/sdk-experimental';
-import { sqlSp } from './usoGenie';
+import { sqlSp, sysPrecos, sysUso } from './usoGenie';
 
 /**
  * Estimated warehouse cost of one Genie question, right after the answer.
@@ -15,7 +15,7 @@ const api = async <T>(path: string): Promise<T> => {
   const headers = new Headers({ Accept: 'application/json' });
   await cliente.config.authenticate(headers);
   const host = (await cliente.config.getHost()).toString().replace(/\/$/, '');
-  const r = await fetch(`${host}${path}`, { headers });
+  const r = await fetch(`${host}${path}`, { headers, signal: AbortSignal.timeout(15_000) });
   if (!r.ok) throw new Error(`${r.status} ${(await r.text()).slice(0, 300)}`);
   return (await r.json()) as T;
 };
@@ -30,24 +30,26 @@ const PRECO_REF: Record<string, number> = { serverless: 0.7, pro: 0.55, classic:
 export interface Taxa { usdHora: number; dbuHora: number; usdDbu: number; tamanho: string; tipo: string; fontePreco: 'lista' | 'referencia' }
 let taxaCache: { em: number; wh: string; taxa: Taxa } | null = null;
 
-/** Hourly rate of a warehouse, cached for 24 hours. */
+/** Hourly rate of a warehouse, cached for 24 hours when the list price was read. */
 export async function taxaWarehouse(wh: string): Promise<Taxa> {
   if (taxaCache && taxaCache.wh === wh && Date.now() - taxaCache.em < 86_400_000) return taxaCache.taxa;
   const w = await api<{ cluster_size?: string; enable_serverless_compute?: boolean; warehouse_type?: string; min_num_clusters?: number }>(`/api/2.0/sql/warehouses/${encodeURIComponent(wh)}`);
   const tamanho = w.cluster_size ?? 'Small';
   const tipo = w.enable_serverless_compute ? 'serverless' : w.warehouse_type === 'PRO' ? 'pro' : 'classic';
   const dbuHora = DBU_HORA[tamanho] ?? 12;
-  let usdDbu = PRECO_REF[tipo]; let fontePreco: Taxa['fontePreco'] = 'referencia';
+  let usdDbu = PRECO_REF[tipo]; let fontePreco: Taxa['fontePreco'] = 'referencia'; let leituraFalhou = false;
   try {
-    const r = await sqlSp(`SELECT CAST(p.pricing.default AS DOUBLE) FROM system.billing.list_prices p
+    const [vp, vu] = [await sysPrecos(), await sysUso()];
+    const r = await sqlSp(`SELECT CAST(p.pricing.default AS DOUBLE) FROM ${vp} p
       WHERE p.currency_code = 'USD' AND p.price_end_time IS NULL AND p.sku_name = (
-        SELECT sku_name FROM system.billing.usage WHERE usage_metadata.warehouse_id = :wh AND usage_date >= date_sub(current_date(), 30)
+        SELECT sku_name FROM ${vu} WHERE usage_metadata.warehouse_id = :wh AND usage_date >= date_sub(current_date(), 30)
         ORDER BY usage_date DESC LIMIT 1) LIMIT 1`, [{ name: 'wh', value: wh }]);
     const v = Number(r[0]?.[0]);
     if (v > 0) { usdDbu = v; fontePreco = 'lista'; }
-  } catch { /* no grant on system.billing: keep the reference price */ }
+  } catch { leituraFalhou = true; /* no grant on system.billing: keep the reference price (for this call only) */ }
   const taxa = { usdHora: dbuHora * usdDbu, dbuHora, usdDbu, tamanho, tipo, fontePreco };
-  taxaCache = { em: Date.now(), wh, taxa };
+  // The fallback price is not cached: once the billing grant arrives the next call picks up the list price.
+  if (!leituraFalhou) taxaCache = { em: Date.now(), wh, taxa };
   return taxa;
 }
 
