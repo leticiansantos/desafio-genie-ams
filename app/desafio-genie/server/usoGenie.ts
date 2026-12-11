@@ -26,6 +26,10 @@ export async function sqlSp(statement: string, parameters: { name: string; value
     await new Promise((ok) => setTimeout(ok, 2000));
     r = await pedir(`/api/2.0/sql/statements/${r.statement_id}`, 'GET');
   }
+  // Out of time: stop the statement too, or it keeps running on the warehouse after the app gave up.
+  if ((r.status?.state === 'PENDING' || r.status?.state === 'RUNNING') && r.statement_id) {
+    void pedir(`/api/2.0/sql/statements/${r.statement_id}/cancel`, 'POST').catch((e: Error) => console.warn('[sql] cancelar:', e.message));
+  }
   if (r.status?.state !== 'SUCCEEDED') throw new Error(r.status?.error?.message ?? r.status?.state ?? 'sem resposta');
   const linhas = [...(r.result?.data_array ?? [])];
   let prox = r.result?.next_chunk_internal_link;

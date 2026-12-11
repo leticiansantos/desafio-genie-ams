@@ -123,13 +123,26 @@ export async function sqlPessoa(token: string, statement: string, parameters: { 
   const pedir = async (path: string, init?: RequestInit) => {
     const r = await fetch(`${host()}${path}`, { ...init, headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' }, signal: AbortSignal.timeout(60_000) });
     if (r.status === 401 || r.status === 403) throw new ErroDados(403, 'Sem permissão para consultar o warehouse com o seu login (escopo sql ou CAN_USE no warehouse).');
-    return (await r.json()) as Stmt;
+    // A gateway error page (HTML) or a 5xx must become the friendly 502, not a JSON parse error answered as 500.
+    const texto = await r.text();
+    let corpo: (Stmt & { message?: string }) | null = null;
+    try { corpo = JSON.parse(texto) as Stmt & { message?: string }; } catch { corpo = null; }
+    if (!r.ok || !corpo) {
+      console.error('[sql] statements', r.status, texto.slice(0, 200));
+      throw new ErroDados(502, corpo?.message?.slice(0, 300) ?? 'O warehouse não respondeu agora. Tente de novo em instantes.');
+    }
+    return corpo;
   };
   let s = await pedir('/api/2.0/sql/statements', { method: 'POST', body: JSON.stringify({ warehouse_id: wh, statement, parameters, wait_timeout: '30s', on_wait_timeout: 'CONTINUE', format: 'JSON_ARRAY', disposition: 'INLINE' }) });
   const limite = Date.now() + 90_000;
   while ((s.status?.state === 'PENDING' || s.status?.state === 'RUNNING') && Date.now() < limite) {
     await new Promise((ok) => setTimeout(ok, 1500));
     s = await pedir(`/api/2.0/sql/statements/${s.statement_id}`);
+  }
+  // Out of time: stop the statement too, or it keeps the warehouse busy (and a new click starts a second one).
+  if ((s.status?.state === 'PENDING' || s.status?.state === 'RUNNING') && s.statement_id) {
+    void fetch(`${host()}/api/2.0/sql/statements/${s.statement_id}/cancel`, { method: 'POST', headers: { Authorization: `Bearer ${token}` }, signal: AbortSignal.timeout(10_000) })
+      .catch((e: Error) => console.warn('[sql] cancelar:', e.message));
   }
   if (s.status?.state !== 'SUCCEEDED') throw new ErroDados(502, s.status?.error?.message?.slice(0, 300) ?? `consulta ${s.status?.state ?? 'sem resposta'}`);
   return s.result?.data_array ?? [];

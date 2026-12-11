@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { ferramenta, mesBrasilia } from './genieOne';
+import { ErroDados, ferramenta, mesBrasilia, sqlPessoa } from './genieOne';
 
 const json = (body: unknown, headers: Record<string, string> = {}) =>
   new Response(JSON.stringify(body), { status: 200, headers: { 'content-type': 'application/json', ...headers } });
@@ -35,5 +35,28 @@ describe('mesBrasilia', () => {
   it('keeps the evening of the last day in its own month (UTC-3)', () => {
     expect(mesBrasilia(Date.parse('2026-12-01T01:30:00Z'))).toBe('2026-11');
     expect(mesBrasilia(Date.parse('2026-12-01T03:30:00Z'))).toBe('2026-12');
+  });
+});
+
+describe('sqlPessoa', () => {
+  beforeEach(() => { process.env.DATABRICKS_HOST = 'https://example.cloud.databricks.com'; process.env.DATABRICKS_WAREHOUSE_ID = 'wh'; });
+  afterEach(() => { vi.unstubAllGlobals(); vi.useRealTimers(); });
+
+  it('turns an HTML error page into the friendly 502', async () => {
+    vi.stubGlobal('fetch', vi.fn(() => Promise.resolve(new Response('<html>Bad gateway</html>', { status: 502 }))));
+    const e = await sqlPessoa('tok', 'SELECT 1', []).catch((x: unknown) => x);
+    expect(e).toBeInstanceOf(ErroDados);
+    expect((e as ErroDados).status).toBe(502);
+  });
+
+  it('cancels the statement when the poll runs out of time', async () => {
+    vi.useFakeTimers();
+    const urls: string[] = [];
+    vi.stubGlobal('fetch', vi.fn((u: string) => { urls.push(u); return Promise.resolve(json({ statement_id: 'st1', status: { state: 'RUNNING' } })); }));
+    const p = sqlPessoa('tok', 'SELECT 1', []).catch((x: unknown) => x);
+    await vi.advanceTimersByTimeAsync(95_000);
+    const e = await p;
+    expect((e as ErroDados).status).toBe(502);
+    expect(urls.some((u) => u.endsWith('/api/2.0/sql/statements/st1/cancel'))).toBe(true);
   });
 });
