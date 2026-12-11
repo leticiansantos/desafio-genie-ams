@@ -9,6 +9,7 @@ import { avaliarPergunta } from '../shared/qualidadePergunta';
 import { idiomaDe, traduzirBadge, traduzirRespostas } from './textos';
 import { CASOS, CHAT_DADOS, DADOS_ABAS, DADOS_DDL, host as hostDados, rotasDados } from './genieOne';
 import { AREAS, bancaDaInstalacao, bancaVista, unidadeDaInstalacao, urlLogoUnidade, DATAS, JORNADA_DADOS, JORNADA_DDL, marcaDaInstalacao, programaDaMarca, rotasJornada, textosDaMarca, temFotoCamiseta, urlFotoCamiseta, urlAvatarBanca } from './jornada';
+import { repetirAteConseguir } from './retentar';
 import { rotasPlanilha } from './planilha';
 import { AGENTE_ID, rotasAgente } from './agente';
 import { rotasConectores } from './conectores';
@@ -545,9 +546,10 @@ async function carregarSetup(kit: Kit) {
 }
 
 export async function setupMissoes(kit: Kit) {
-  try {
+  const preparar = async () => {
     for (const q of [...DDL, ...PITCH_DDL(S), ...(CHAT_DADOS ? DADOS_DDL(S) : []), ...(JORNADA_DADOS ? JORNADA_DDL(S) : [])]) await kit.lakebase.query(q);
-    await copiarDadosAntigos(kit);
+    // Copying an old schema is optional: its failure must not keep the app's own database closed.
+    await copiarDadosAntigos(kit).catch((e: Error) => console.error('[missoes] cópia dos dados antigos:', e.message));
     await carregarEmbaixadores(kit);
     if (MODO_WIZARD) await carregarSetup(kit);
     await carregarAgenda(kit);
@@ -556,8 +558,16 @@ export async function setupMissoes(kit: Kit) {
     setInterval(() => { void carregarEmbaixadores(kit).catch(() => {}); void carregarAgenda(kit).catch(() => {}); }, 60_000).unref();
     BANCO_OK = true;
     console.log(`[missoes] esquema ${S} pronto`);
+  };
+  try {
+    await preparar();
   } catch (err) {
     console.error('[missoes] falha ao preparar o banco:', (err as Error).message);
+    // Lakebase waking up or a timeout on start: keep trying in the background (the routes answer 503 meanwhile) instead of
+    // staying down until someone restarts the app. About 20 minutes in total.
+    void repetirAteConseguir(preparar, [5_000, 10_000, 20_000, 40_000, ...Array<number>(19).fill(60_000)],
+      (e, n) => console.error(`[missoes] falha ao preparar o banco (tentativa ${n}):`, (e as Error).message))
+      .then((ok) => { if (!ok) console.error('[missoes] banco do app indisponível: reinicie o app depois de conferir o Lakebase'); });
   }
   // The ranking of everyone is computed at most every 20 s per day; writes that can change points clear it.
   const SEM_PONTOS = /^\/api\/(dados\/(perguntar|resposta|resultado|historico)|sugestoes|agente\/|conectores|sharepoint\/|pitch\/[^/]+\/(trecho|tela)|jornada\/(pergunta-geral|tenho-dados))/;
