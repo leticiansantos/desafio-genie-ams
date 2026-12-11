@@ -3,6 +3,7 @@ import { secao } from '../secao';
 export const geral = secao({
   pt: {
     nav: { inicio: 'Início', missoes: 'Missões', pitch: 'Genie Pitch', ranking: 'Ranking', comunidade: 'Comunidade', aprenda: 'Aprenda', sobre: 'Sobre', faq: 'Perguntas frequentes', embaixadores: 'Embaixadores', meusDados: 'Meus dados', dados: 'Seus dados' },
+    erroRede: 'Sem conexão com o app agora. Confira a internet e tente de novo.',
     barra: { navegacao: 'Navegação', mais: 'Mais' },
     cabecalho: {
       guiaPagina: 'Guia desta página', passoPendente: 'passo pendente', aguardandoModeracao: 'Publicações aguardando aprovação',
@@ -37,6 +38,7 @@ export const geral = secao({
   },
   en: {
     nav: { inicio: 'Home', missoes: 'Missions', pitch: 'Genie Pitch', ranking: 'Leaderboard', comunidade: 'Community', aprenda: 'Learn', sobre: 'About', faq: 'FAQ', embaixadores: 'Ambassadors', meusDados: 'My data', dados: 'Your data' },
+    erroRede: 'No connection to the app right now. Check your internet and try again.',
     barra: { navegacao: 'Navigation', mais: 'More' },
     cabecalho: {
       guiaPagina: 'Guide to this page', passoPendente: 'pending step', aguardandoModeracao: 'Posts waiting for approval',
@@ -71,6 +73,7 @@ export const geral = secao({
   },
   es: {
     nav: { inicio: 'Inicio', missoes: 'Misiones', pitch: 'Genie Pitch', ranking: 'Ranking', comunidade: 'Comunidad', aprenda: 'Aprende', sobre: 'Acerca de', faq: 'Preguntas frecuentes', embaixadores: 'Embajadores', meusDados: 'Mis datos', dados: 'Tus datos' },
+    erroRede: 'Sin conexión con la app ahora. Revisa tu internet e inténtalo de nuevo.',
     barra: { navegacao: 'Navegación', mais: 'Más' },
     cabecalho: {
       guiaPagina: 'Guía de esta página', passoPendente: 'paso pendiente', aguardandoModeracao: 'Publicaciones esperando aprobación',

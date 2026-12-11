@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { idiomaAtual } from './i18n';
+import { idiomaAtual, t } from './i18n';
 
 const StatusSchema = z.object({
   perguntaOk: z.boolean(), quizOk: z.boolean(), quizTentativas: z.number(), genieOne: z.boolean(), tarefa: z.boolean(), concluida: z.boolean(),
@@ -123,11 +123,11 @@ const RespSchema = z.object({ error: z.string().optional(), correta: z.boolean()
 export type Resp = z.infer<typeof RespSchema> & { ok: boolean };
 
 /** Message for a request that never reached the server (network down, VPN, expired session redirect). */
-export const ERRO_REDE = 'Sem conexão com o app agora. Confira a internet e tente de novo.';
+export const erroRede = (): string => t('geral.erroRede');
 export async function post(url: string, body: unknown, method: 'POST' | 'DELETE' = 'POST'): Promise<Resp> {
   let r: Response;
   try { r = await fetch(url + hojeParam(), { method, headers: { 'Content-Type': 'application/json', 'X-Idioma': idiomaAtual() }, body: JSON.stringify(body) }); }
-  catch { return { ok: false, error: ERRO_REDE }; }
+  catch { return { ok: false, error: erroRede() }; }
   const j: unknown = await r.json().catch(() => ({}));
   const d = RespSchema.safeParse(j).data ?? {};
   if (!r.ok) return { ok: false, error: d.error ?? r.statusText };
@@ -138,7 +138,7 @@ export async function post(url: string, body: unknown, method: 'POST' | 'DELETE'
 export async function postJson<T>(url: string, body: unknown, schema: z.ZodType<T>): Promise<{ ok: true; data: T } | { ok: false; error: string; status?: number }> {
   let r: Response;
   try { r = await fetch(url + hojeParam(), { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Idioma': idiomaAtual() }, body: JSON.stringify(body) }); }
-  catch { return { ok: false, error: ERRO_REDE }; }
+  catch { return { ok: false, error: erroRede() }; }
   const j: unknown = await r.json().catch(() => ({}));
   if (!r.ok) return { ok: false, error: RespSchema.safeParse(j).data?.error ?? r.statusText, status: r.status };
   const p = schema.safeParse(j);

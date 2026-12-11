@@ -3,7 +3,7 @@ import { z } from 'zod';
 import { Alert, AlertDescription, Badge, Button, Card, CardContent, GenieChatMessage, Select, SelectContent, SelectItem, SelectTrigger, SelectValue,
   Skeleton, Tabs, TabsContent, TabsList, TabsTrigger, Textarea } from '@databricks/appkit-ui/react';
 import { ExternalLink } from 'lucide-react';
-import { ERRO_REDE, getJson, postJson } from '../api';
+import { erroRede, getJson, postJson } from '../api';
 import { PageHeader } from '../components/ui';
 import { CabecalhoChat, type InfoAgente } from '../components/PainelGenie';
 import { GrafoForca } from '../components/GrafoForca';
@@ -110,7 +110,7 @@ function TurnoView({ turno, area, aviso = true }: { turno: Turno; area?: AreaCha
           {(d?.passos.length ?? 0) > 0 && <><ul className="list-disc pl-5 text-xs text-muted-foreground space-y-0.5">{passosLegiveis(d!.passos).map((p) => <li key={p}>{p}</li>)}</ul><p className="pl-5 text-[11px] text-muted-foreground/80">{t('dados.chat.passosOrigem')}</p></>}
         </CardContent></Card>
       )}
-      {turno.estado === 'erro' && <Alert variant={turno.limite ? 'default' : 'destructive'}><AlertDescription>{turno.limite ? turno.erro : turno.erro === ERRO_REDE ? turno.erro : /403|acesso|permiss/i.test(turno.erro ?? '') ? t('jornada.erros.semAcesso') : t('jornada.erros.genie')}</AlertDescription></Alert>}
+      {turno.estado === 'erro' && <Alert variant={turno.limite ? 'default' : 'destructive'}><AlertDescription>{turno.limite ? turno.erro : turno.erro === erroRede() ? turno.erro : /403|acesso|permiss/i.test(turno.erro ?? '') ? t('jornada.erros.semAcesso') : t('jornada.erros.genie')}</AlertDescription></Alert>}
       {ia && d && (
         <div className="space-y-3">
           <div className="flex items-center gap-2 text-xs font-medium text-muted-foreground">
