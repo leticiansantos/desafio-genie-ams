@@ -349,14 +349,14 @@ function MapaDados({ ativa, onPerguntar }: { ativa: boolean; onPerguntar: (texto
   }, []);
   // First visit to the tab: list the schemas the person can see and reopen the last map chosen on this computer.
   const iniciado = useRef(false);
-  useEffect(() => {
-    if (!ativa || iniciado.current) return;
+  const listar = useCallback(() => {
     iniciado.current = true;
     getJson('/api/dados/schemas', SchemasSchema).then((x) => {
-      setSchemas(x.schemas);
+      setSchemas(x.schemas); setErro(null);
       if (escolhido && x.schemas.some((s) => `${s.catalogo}.${s.schema}` === escolhido)) carregar(escolhido);
-    }).catch((e: Error) => { iniciado.current = false; setErro(e.message); }); // a failed list is asked again on the next visit to the tab
-  }, [ativa, escolhido, carregar]);
+    }).catch((e: Error) => { iniciado.current = false; setErro(e.message); }); // a failed list can be asked again
+  }, [escolhido, carregar]);
+  useEffect(() => { if (ativa && !iniciado.current) listar(); }, [ativa, listar]);
   const escolher = (n: No) => {
     setSel(n); setColunas(null); setErroColunas(false); selId.current = n.id;
     if (n.id.split('.').length === 3) getJson(`/api/dados/tabela?fq=${encodeURIComponent(n.id)}`, ColunasSchema)
@@ -376,7 +376,7 @@ function MapaDados({ ativa, onPerguntar }: { ativa: boolean; onPerguntar: (texto
         </div>
         <p className="text-xs text-muted-foreground pb-2">{t('dados.mapa.identidade')}</p>
       </div>
-      {erro && <Alert variant="destructive"><AlertDescription>{t('dados.erro', { error: erro })}</AlertDescription></Alert>}
+      {erro && <Alert variant="destructive"><AlertDescription className="flex flex-wrap items-center gap-2">{t('dados.erro', { error: erro })}{!schemas && <Button size="sm" variant="outline" onClick={listar}>{t('jornada.erros.tentar')}</Button>}</AlertDescription></Alert>}
       {carregando && <Skeleton className="h-96 w-full" />}
       {!carregando && !mapa && !erro && <Card><CardContent className="py-8 text-center text-sm text-muted-foreground">{t('dados.mapa.vazio')}</CardContent></Card>}
       {!carregando && mapa && grafo && (grafo.nos.length === 0
