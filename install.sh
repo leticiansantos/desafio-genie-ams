@@ -31,7 +31,7 @@ echo "Destino: $FQ · app $APP_NAME · Lakebase $LAKEBASE_PROJECT · grupo ${PAR
 # Workspace ids of the system views: GENIE_ONE_WORKSPACE_ID (numeric; on Azure it can come from the host adb-<id>.<n>.azuredatabricks.net)
 # and, when set, GENIE_USO_WORKSPACES (numbers separated by commas). The views only expose rows of these workspaces.
 GENIE_ONE_WORKSPACE_ID="$(printf '%s' "${GENIE_ONE_WORKSPACE_ID:-}" | tr -d ' ')"
-[ -n "$GENIE_ONE_WORKSPACE_ID" ] || GENIE_ONE_WORKSPACE_ID="$(printf '%s' "$HOST" | sed -nE 's#^https?://adb-([0-9]+)\.[0-9]+\.azuredatabricks\.net$#\1#p')"
+[ -n "$GENIE_ONE_WORKSPACE_ID" ] || GENIE_ONE_WORKSPACE_ID="$(printf '%s' "$HOST" | sed -nE 's#^https?://adb-([0-9]+)\.[0-9]+\.azuredatabricks\.net(/.*)?$#\1#p')"
 [[ "$GENIE_ONE_WORKSPACE_ID" =~ ^[0-9]+$ ]] || { echo "GENIE_ONE_WORKSPACE_ID precisa ser o id numérico do workspace (o \"o=\" da URL); recebido: '${GENIE_ONE_WORKSPACE_ID}'. Preencha no arquivo da instalação." >&2; exit 1; }
 GENIE_USO_WORKSPACES="$(printf '%s' "${GENIE_USO_WORKSPACES:-}" | tr -d ' ')"
 { [ -z "$GENIE_USO_WORKSPACES" ] || [[ "$GENIE_USO_WORKSPACES" =~ ^[0-9]+(,[0-9]+)*$ ]]; } || { echo "GENIE_USO_WORKSPACES deve ter só ids numéricos separados por vírgula; recebido: '$GENIE_USO_WORKSPACES'." >&2; exit 1; }
@@ -39,7 +39,7 @@ WS_VIEWS="${GENIE_USO_WORKSPACES:-$GENIE_ONE_WORKSPACE_ID}"
 # Values that go to the app: wrong ones stop here, before the (slow) build and the deploy.
 # Journey dates (AAAA-MM-DD, real calendar days); daily question limit: integer 0 to 1000 (0 = no limit); STT concurrency: 1 to 8 (empty = 2).
 for v in FASE1_FIM FASE2_INICIO FASE2_FIM; do
-  [ -z "${!v:-}" ] || py -c 'import sys,datetime; datetime.date.fromisoformat(sys.argv[1])' "${!v}" 2>/dev/null || { echo "$v deve ser uma data AAAA-MM-DD (recebido: ${!v})." >&2; exit 1; }
+  [ -z "${!v:-}" ] || { [[ "${!v}" =~ ^[0-9]{4}-[0-9]{2}-[0-9]{2}$ ]] && py -c 'import sys,datetime; datetime.date.fromisoformat(sys.argv[1])' "${!v}" 2>/dev/null; } || { echo "$v deve ser uma data AAAA-MM-DD (recebido: ${!v})." >&2; exit 1; }
 done
 if [ -n "${LIMITE_PERGUNTAS_DIA:-}" ] && ! { [[ "$LIMITE_PERGUNTAS_DIA" =~ ^[0-9]{1,4}$ ]] && [ "$((10#$LIMITE_PERGUNTAS_DIA))" -le 1000 ]; }; then
   echo "LIMITE_PERGUNTAS_DIA deve ser um inteiro de 0 a 1000 (recebido: $LIMITE_PERGUNTAS_DIA)." >&2; exit 1
@@ -288,15 +288,20 @@ GRANT SELECT ON VIEW $FQS.sys_billing_precos TO \`$SP_ID\`;
 SQL
   if py "$ROOT/scripts/run_sql.py" "$PROFILE" "$WAREHOUSE_ID" "$OUT/views_criar.sql" >/dev/null && py "$ROOT/scripts/run_sql.py" "$PROFILE" "$WAREHOUSE_ID" "$OUT/views_grants.sql" >/dev/null; then
     echo "App: lê só as 4 views mínimas de $FQS (sem acesso a tabelas de sistema)"
+    # A direct SELECT left by an older install is revoked only after the views exist (tolerant: it asks for a metastore admin when the installer is not one).
+    printf "REVOKE SELECT ON TABLE system.access.audit FROM \`%s\`;\nREVOKE SELECT ON TABLE system.query.history FROM \`%s\`;\nREVOKE SELECT ON TABLE system.billing.usage FROM \`%s\`;\nREVOKE SELECT ON TABLE system.billing.list_prices FROM \`%s\`;\n" "$SP_ID" "$SP_ID" "$SP_ID" "$SP_ID" > "$OUT/revoke_sistema.sql"
+    py "$ROOT/scripts/run_sql.py" "$PROFILE" "$WAREHOUSE_ID" "$OUT/revoke_sistema.sql" >/dev/null \
+      || pend "Admin da conta ou do metastore (revogar acesso direto antigo do app às tabelas de sistema):
+$(cat "$OUT/revoke_sistema.sql")"
   else
     pend "Admin do metastore (quem tem SELECT em system.access.audit, system.query.history, system.billing.usage e system.billing.list_prices). As abas Uso do Genie e Perfis e custo e o custo por pergunta ficam sem dados até as views existirem; o app não recebe acesso direto a tabelas de sistema:
-$(cat "$OUT/views_criar.sql" "$OUT/views_grants.sql")"
+$(cat "$OUT/views_criar.sql" "$OUT/views_grants.sql")
+Depois de criar as views, revogar o acesso direto antigo do app (se existir):
+REVOKE SELECT ON TABLE system.access.audit FROM \`$SP_ID\`;
+REVOKE SELECT ON TABLE system.query.history FROM \`$SP_ID\`;
+REVOKE SELECT ON TABLE system.billing.usage FROM \`$SP_ID\`;
+REVOKE SELECT ON TABLE system.billing.list_prices FROM \`$SP_ID\`;"
   fi
-  # A direct SELECT left by an older install is revoked (tolerant: it asks for a metastore admin when the installer is not one).
-  printf "REVOKE SELECT ON TABLE system.access.audit FROM \`%s\`;\nREVOKE SELECT ON TABLE system.query.history FROM \`%s\`;\nREVOKE SELECT ON TABLE system.billing.usage FROM \`%s\`;\nREVOKE SELECT ON TABLE system.billing.list_prices FROM \`%s\`;\n" "$SP_ID" "$SP_ID" "$SP_ID" "$SP_ID" > "$OUT/revoke_sistema.sql"
-  py "$ROOT/scripts/run_sql.py" "$PROFILE" "$WAREHOUSE_ID" "$OUT/revoke_sistema.sql" >/dev/null \
-    || pend "Admin da conta ou do metastore (revogar acesso direto antigo do app às tabelas de sistema):
-$(cat "$OUT/revoke_sistema.sql")"
 else
   pend "Não achei o service principal do app $APP_NAME: confira o app e rode ./install.sh de novo para conceder os acessos dele."
 fi

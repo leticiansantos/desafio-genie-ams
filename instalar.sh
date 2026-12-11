@@ -32,7 +32,7 @@ LAKEBASE_PROJECT="$(perguntar "Projeto Lakebase (criado se não existir)" "$APP_
 PARTICIPANTES_GROUP="$(perguntar "Grupo de participantes no workspace (vazio para compartilhar depois)" "")"
 EMBAIXADORES="$(perguntar "E-mail do primeiro embaixador (configura o programa no app)" "$EU")"
 HOST_WS="$(databricks auth describe --profile "$PROFILE" -o json | py -c 'import json,sys; print(json.load(sys.stdin)["details"]["host"])')"
-WS_AZURE="$(printf '%s' "$HOST_WS" | sed -nE 's#^https?://adb-([0-9]+)\.[0-9]+\.azuredatabricks\.net.*$#\1#p')"
+WS_AZURE="$(printf '%s' "$HOST_WS" | sed -nE 's#^https?://adb-([0-9]+)\.[0-9]+\.azuredatabricks\.net(/.*)?$#\1#p')"
 GENIE_ONE_WORKSPACE_ID="$(perguntar "Id numérico do workspace (o \"o=\" da URL do workspace)" "$WS_AZURE")"
 [[ "$GENIE_ONE_WORKSPACE_ID" =~ ^[0-9]+$ ]] || { echo "Informe o id numérico do workspace." >&2; exit 1; }
 
@@ -40,7 +40,7 @@ echo
 echo "Modelos de serving neste workspace:"
 # Each endpoint is checked by name: the endpoint list leaves out the models hosted by Databricks.
 tem() { databricks serving-endpoints get "$1" --profile "$PROFILE" >/dev/null 2>&1; }
-primeiro() { for n in "$@"; do tem "$n" && { printf '%s' "$n"; return; }; done; }
+primeiro() { for n in "$@"; do tem "$n" && { printf '%s' "$n"; return 0; }; done; return 0; }
 MODEL_DEFAULT="$(primeiro databricks-gpt-oss-120b databricks-claude-sonnet-5-5 databricks-claude-sonnet-4-5 databricks-claude-3-7-sonnet)"
 MODEL_FAST="$(primeiro databricks-llama-4-maverick databricks-claude-haiku-5-5 databricks-claude-haiku-4-5)"
 MODEL_STT=""; MODEL_STT_TIPO=""
