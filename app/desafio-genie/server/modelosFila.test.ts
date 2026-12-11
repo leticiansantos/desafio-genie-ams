@@ -5,7 +5,7 @@ vi.mock('@databricks/sdk-experimental', () => ({
   WorkspaceClient: class { apiClient = { request }; },
 }));
 
-import { concorrenciaStt, transcrever } from './modelos';
+import { concorrenciaStt, statusHttp, transcrever } from './modelos';
 
 /** A request the test settles by hand, like a Whisper still working after the timeout. */
 function pendente() {
@@ -61,5 +61,55 @@ describe('fila de transcrição do Whisper', () => {
     expect(await r3).toBe('Com o Genie One eu pergunto o TMAC por semana.');
     pedidos[1].ok({ predictions: [{ text: '' }] });
     await vi.advanceTimersByTimeAsync(0);
+  });
+});
+
+describe('statusHttp', () => {
+  it('reads the status from the SDK error shapes', () => {
+    expect(statusHttp(Object.assign(new Error('x'), { statusCode: 400 }))).toBe(400);
+    expect(statusHttp(Object.assign(new Error('x'), { code: 503 }))).toBe(503);
+    expect(statusHttp({ status: 429 })).toBe(429);
+    expect(statusHttp({ httpStatusCode: 404 })).toBe(404);
+  });
+  it('gives null when there is no HTTP status', () => {
+    expect(statusHttp(new Error('ECONNRESET'))).toBeNull();
+    expect(statusHttp(Object.assign(new Error('x'), { code: 'ECONNRESET' }))).toBeNull();
+    expect(statusHttp(null)).toBeNull();
+  });
+});
+
+describe('nova tentativa do Whisper', () => {
+  beforeEach(() => {
+    vi.useFakeTimers();
+    vi.stubEnv('DATABRICKS_SERVING_ENDPOINT_STT', 'whisper-test');
+    vi.stubEnv('DATABRICKS_SERVING_ENDPOINT_STT_TIPO', 'whisper');
+    request.mockReset();
+  });
+  afterEach(() => { vi.useRealTimers(); vi.unstubAllEnvs(); vi.restoreAllMocks(); });
+
+  it('does not retry an HTTP 4xx', async () => {
+    request.mockRejectedValue(Object.assign(new Error('BAD_REQUEST'), { statusCode: 400 }));
+    await expect(transcrever(wav)).rejects.toThrow('BAD_REQUEST');
+    await vi.advanceTimersByTimeAsync(5000);
+    expect(request).toHaveBeenCalledTimes(1);
+  });
+
+  it('retries a wake-up error once, after about 1.5 s', async () => {
+    vi.spyOn(console, 'log').mockImplementation(() => {});
+    request.mockRejectedValueOnce(Object.assign(new Error('Service Unavailable'), { statusCode: 503 }))
+      .mockResolvedValueOnce({ predictions: [{ text: 'Com o Genie One eu pergunto o TMAC.' }] });
+    const r = transcrever(wav);
+    await vi.advanceTimersByTimeAsync(1000);
+    expect(request).toHaveBeenCalledTimes(1);
+    await vi.advanceTimersByTimeAsync(600);
+    expect(request).toHaveBeenCalledTimes(2);
+    expect(await r).toBe('Com o Genie One eu pergunto o TMAC.');
+  });
+
+  it('warns when Whisper returns empty text, without logging the audio', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    request.mockResolvedValue({ predictions: [{ text: '' }] });
+    expect(await transcrever(wav)).toBe('');
+    expect(warn).toHaveBeenCalledWith('[pitch] transcrição vazia do Whisper');
   });
 });

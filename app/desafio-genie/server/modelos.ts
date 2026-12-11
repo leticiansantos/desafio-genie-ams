@@ -102,20 +102,34 @@ async function transcreverWhisper(wav: Buffer, idioma: 'pt' | 'en' | 'es', naFil
   const out = (await chamar('stt', { dataframe_records: [{ audio: wav.toString('base64'), language: idioma, prompt: VOCABULARIO[idioma] }] }, naFila ? vagaStt : undefined)) as { predictions?: { text?: string }[] | { text?: string[] } };
   const p = out.predictions;
   const t = (Array.isArray(p) ? p[0]?.text : p?.text?.[0]) ?? '';
+  // An empty answer on a real chunk is worth a line in the log (the wake-up sends silence on purpose).
+  if (naFila && !t.trim()) console.warn('[pitch] transcrição vazia do Whisper');
   // Whisper writes the brand as it hears it: fix "Jini One", "GenAI One" and the like. A plain "GenAI" stays (it is a real term).
   return t.replace(/(^|[^\p{L}])(G[eê]n[ií]e?|Jini|GenAI|Eugenie)\s+(One|Uan|Wan)(?![\p{L}])/giu, '$1Genie One').replace(/(^|[^\p{L}])(Jini|Gen[ií])(?![\p{L}])/giu, '$1Genie').trim();
+}
+
+/** HTTP status of an SDK error (ApiError.statusCode, HttpError.code, or the usual other names), or null. */
+export function statusHttp(e: unknown): number | null {
+  if (!e || typeof e !== 'object') return null;
+  const o = e as Record<string, unknown>;
+  for (const v of [o.statusCode, o.status, o.httpStatusCode, o.code]) {
+    if (typeof v === 'number' && Number.isInteger(v) && v >= 100 && v < 600) return v;
+  }
+  return null;
 }
 
 /** Literal transcription of one audio chunk of the pitch (WAV, 16 kHz mono). The audio is discarded right after. */
 export async function transcrever(wav: Buffer, idioma: 'pt' | 'en' | 'es' = 'pt'): Promise<string> {
   if (sttWhisper()) {
     // A served Whisper may still be waking up (it scales to zero): one more try before losing a minute of the pitch.
-    // One more try only for a connection or wake-up error: after a timeout the endpoint is still working on the same chunk,
-    // and sending it again would double its load.
-    const w = await transcreverWhisper(wav, idioma).catch((e: unknown) => {
+    // One more try only for a connection, wake-up or server error: after a timeout the endpoint is still working on the
+    // same chunk (sending it again would double its load), and a 4xx would only fail again.
+    const w = await transcreverWhisper(wav, idioma).catch(async (e: unknown) => {
       const m = (e as Error).message;
-      if (/não respondeu em/.test(m)) throw e;
+      const st = statusHttp(e);
+      if (/não respondeu em/.test(m) || (st !== null && st >= 400 && st < 500)) throw e;
       console.log('[pitch] transcrição: nova tentativa:', m);
+      await new Promise((ok) => setTimeout(ok, 1500)); // a moment for the endpoint to finish waking up
       return transcreverWhisper(wav, idioma);
     });
     return silencio(w) || ecoDoVocabulario(w) ? '' : w;
