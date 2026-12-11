@@ -24,6 +24,7 @@ const RespSchema = z.object({ ok: z.boolean().optional(), tabela: z.string().opt
 /** "Subir minha planilha": the file goes with the person's login to the area volume and becomes a table; then ask about it. */
 export function MinhasPlanilhas({ onPerguntar }: { onPerguntar: (q: string) => void }) {
   const { t } = useIdioma();
+  const [erroLista, setErroLista] = useState(false);
   const [lista, setLista] = useState<z.infer<typeof ListaSchema>['planilhas'] | null>(null);
   const [estado, setEstado] = useState<'livre' | 'enviando'>('livre');
   const [erro, setErro] = useState<string | null>(null);
@@ -33,7 +34,7 @@ export function MinhasPlanilhas({ onPerguntar }: { onPerguntar: (q: string) => v
   const [excluindo, setExcluindo] = useState(false);
   const [msg, setMsg] = useState<string | null>(null);
   const input = useRef<HTMLInputElement | null>(null);
-  const carregar = useCallback(() => { getJson('/api/dados/planilhas', ListaSchema).then((x) => setLista(x.planilhas)).catch(() => setLista([])); }, []);
+  const carregar = useCallback(() => { getJson('/api/dados/planilhas', ListaSchema).then((x) => { setErroLista(false); setLista(x.planilhas); }).catch(() => setErroLista(true)); }, []);
   useEffect(() => { carregar(); }, [carregar]);
   const pergunta = (fq: string) => t('dados.planilha.perguntaModelo', { tabela: fq });
   const perguntaTudo = (a: Arquivo) => (a.tabelas.length === 1 ? pergunta(a.tabelas[0].tabela) : t('dados.planilha.perguntaTudo', { arquivo: a.arquivo, tabelas: a.tabelas.map((x) => x.tabela).join(', ') }));
@@ -90,7 +91,7 @@ export function MinhasPlanilhas({ onPerguntar }: { onPerguntar: (q: string) => v
       <div id="minhas-planilhas" className="space-y-2 scroll-mt-20">
         <div className="text-sm font-medium">{t('dados.planilha.minhas')}</div>
         {msg && <p role="status" className="text-xs text-muted-foreground">{msg}</p>}
-        {!lista ? <Skeleton className="h-16 w-full" /> : lista.length === 0 ? <p className="text-sm text-muted-foreground">{t('dados.planilha.nenhuma')}</p> : (
+        {erroLista ? <p className="flex flex-wrap items-center gap-2 text-sm text-[var(--bad)]">{t('dados.planilha.erroLista')}<Button size="sm" variant="outline" onClick={carregar}>{t('jornada.erros.tentar')}</Button></p> : !lista ? <Skeleton className="h-16 w-full" /> : lista.length === 0 ? <p className="text-sm text-muted-foreground">{t('dados.planilha.nenhuma')}</p> : (
           <div className="space-y-2">{porArquivo(lista).map((a) => (
             <Card key={a.arquivo} className={`py-0 gap-0 shadow-none ${ok?.arquivo === a.arquivo ? 'ring-2 ring-[var(--ok)]/40' : ''}`}><CardContent className="px-4 py-3 space-y-2 text-sm">
               <div className="flex flex-wrap items-center gap-3">
