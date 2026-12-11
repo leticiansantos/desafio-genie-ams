@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { apagarTabela, ident, nomeTabela, separador, volumeDe } from './planilha';
+import { apagarTabela, erroSqlDe, ident, nomeTabela, separador, volumeDe } from './planilha';
 import { ErroDados, sqlPessoa } from './genieOne';
 
 vi.mock('./genieOne', async (orig) => ({ ...(await orig<typeof import('./genieOne')>()), sqlPessoa: vi.fn() }));
@@ -35,6 +35,22 @@ describe('nomes e sugestões', () => {
   it('reads the 3 follow-ups from JSON or lines', () => {
     expect(lerSugestoes('```json\n["Qual o custo por tabela?", "Como fica com 50 tabelas?", "E em reais?", "Mais uma?"]\n```')).toHaveLength(3);
     expect(lerSugestoes('1. Qual a maior economia?\n2) Quando o BDC compensa?')).toEqual(['Qual a maior economia?', 'Quando o BDC compensa?']);
+  });
+});
+
+describe('erroSqlDe', () => {
+  const erro = erroSqlDe('main.planilhas');
+  const pega = (e: unknown) => { try { erro(e); } catch (x) { return x as ErroDados; } throw new Error('did not throw'); };
+  it('lets an ErroDados from sqlPessoa through with its own status', () => {
+    const e = pega(new ErroDados(403, 'Sem permissão para usar o warehouse.'));
+    expect(e.status).toBe(403); expect(e.message).toBe('Sem permissão para usar o warehouse.');
+    expect(pega(new ErroDados(502, 'Falhou')).status).toBe(502);
+    expect(pega(new ErroDados(503, 'Indisponível')).status).toBe(503);
+  });
+  it('maps raw permission errors to 403 and anything else to 400', () => {
+    expect(pega(new Error('PERMISSION_DENIED: User does not have CREATE TABLE')).status).toBe(403);
+    const g = pega(new Error('garbage'));
+    expect(g.status).toBe(400); expect(g.message).toContain('Detalhe: garbage');
   });
 });
 

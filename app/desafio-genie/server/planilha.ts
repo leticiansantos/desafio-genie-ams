@@ -70,6 +70,25 @@ interface Ctx {
 }
 
 /**
+ * Maps an error from the person's SQL to the ErroDados the screen shows. Errors that are already ErroDados (403/502/503 from
+ * sqlPessoa, in Portuguese) pass through untouched; raw warehouse errors become 403 (permission) or 400 (unreadable file).
+ */
+export function erroSqlDe(schemaPlanilhas: string) {
+  return (e: unknown): never => {
+    if (e instanceof ErroDados) throw e;
+    const m = (e as Error).message;
+    if (/PERMISSION|privilege|not authorized/i.test(m)) throw new ErroDados(403, `Você ainda não tem permissão para criar tabelas em ${schemaPlanilhas}. Peça ao time de dados (CREATE TABLE no schema).`);
+    // Known problems in plain words; the technical detail goes after "Detalhe:" (the screen keeps it closed).
+    const simples = /password|encrypt/i.test(m) ? 'A planilha está protegida por senha. Tire a senha no Excel e envie de novo.'
+      : /SHEET_NOT_FOUND|DATA_ADDRESS/i.test(m) ? 'Não encontrei uma aba com dados. Confira se a planilha tem um cabeçalho e linhas abaixo dele.'
+      : /UNABLE_TO_INFER_SCHEMA|EMPTY|no data/i.test(m) ? 'A planilha não tem dados que eu consiga ler. Confira se há um cabeçalho e linhas com valores.'
+      : /MALFORMED|CORRUPT|zip|not a valid/i.test(m) ? 'O arquivo parece corrompido ou não é uma planilha. Abra no Excel, salve como .xlsx e envie de novo.'
+      : 'Não consegui ler a planilha. Abra no Excel, salve como .xlsx e envie de novo.';
+    throw new ErroDados(400, `${simples}\nDetalhe: ${m.slice(0, 200)}`);
+  };
+}
+
+/**
  * Drops a table of the person, with her login, only inside the spreadsheet schema of her area. Returns true only when the
  * table is gone (DROP IF EXISTS succeeded) or lies outside the area's schema (not ours to drop); false when the DROP failed.
  */
@@ -160,17 +179,7 @@ export function rotasPlanilha(app: Application, { q, S, userOf }: Ctx): void {
     if (!up.ok) throw new ErroDados(502, `Não foi possível gravar o arquivo (${up.status}).`);
     const comentario = (aba?: string) => `Planilha de ${a.nome} enviada por ${email} em ${new Date().toISOString().slice(0, 10)} pelo Desafio Genie (arquivo ${arquivo}${aba ? `, aba ${aba}` : ''}).`.replace(/'/g, '');
     const lit = (x: string) => `'${x.replace(/\\/g, '\\\\').replace(/'/g, "\\'")}'`;
-    const erroSql = (e: unknown): never => {
-      const m = (e as Error).message;
-      if (/PERMISSION|privilege|not authorized/i.test(m)) throw new ErroDados(403, `Você ainda não tem permissão para criar tabelas em ${a.schemaPlanilhas}. Peça ao time de dados (CREATE TABLE no schema).`);
-      // Known problems in plain words; the technical detail goes after "Detalhe:" (the screen keeps it closed).
-      const simples = /password|encrypt/i.test(m) ? 'A planilha está protegida por senha. Tire a senha no Excel e envie de novo.'
-        : /SHEET_NOT_FOUND|DATA_ADDRESS/i.test(m) ? 'Não encontrei uma aba com dados. Confira se a planilha tem um cabeçalho e linhas abaixo dele.'
-        : /UNABLE_TO_INFER_SCHEMA|EMPTY|no data/i.test(m) ? 'A planilha não tem dados que eu consiga ler. Confira se há um cabeçalho e linhas com valores.'
-        : /MALFORMED|CORRUPT|zip|not a valid/i.test(m) ? 'O arquivo parece corrompido ou não é uma planilha. Abra no Excel, salve como .xlsx e envie de novo.'
-        : 'Não consegui ler a planilha. Abra no Excel, salve como .xlsx e envie de novo.';
-      throw new ErroDados(400, `${simples}\nDetalhe: ${m.slice(0, 200)}`);
-    };
+    const erroSql = erroSqlDe(a.schemaPlanilhas);
     /** One table from a read_files source: clean column names, no empty rows, the person as owner. */
     const criar = async (fq: string, fonte: string, aba?: string) => {
       const desc = await sqlPessoa(tok, `DESCRIBE QUERY SELECT * FROM ${fonte}`, []).catch(erroSql);
