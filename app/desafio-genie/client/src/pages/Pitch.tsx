@@ -113,6 +113,9 @@ export function PitchPage() {
   const [legenda, setLegenda] = useState<string[]>([]);
   const [verLegenda, setVerLegenda] = useState(true);
   const [telaOn, setTelaOn] = useState(false);
+  // Step 1 is an instruction (nothing can check another tab): it turns green once the person opens Genie One here or shares the screen.
+  const [abriuGenie, setAbriuGenie] = useState(false);
+  const passo1Ok = abriuGenie || telaOn;
   const [erro, setErro] = useState<string | null>(null);
   // Pieces of audio that did not reach the server: shown with the result too, where the error alert does not exist.
   // Between the click on Iniciar and the phase change (permission prompt, POST) the button must not fire twice.
@@ -489,9 +492,9 @@ export function PitchPage() {
               <Card data-tour="pitch-preparar" className="shadow-none py-0 gap-0"><CardContent className="p-4 space-y-3 text-sm">
                 <div className="eyebrow eyebrow-brand">{t('pitch.antesDeIniciar')}</div>
                 <ol className="space-y-2.5">
-                  <li className="flex flex-wrap items-center gap-2"><span className="inline-flex size-5 items-center justify-center rounded-full bg-[var(--brand-soft)] text-[11px] font-semibold text-[var(--brand)]">1</span>
+                  <li className="flex flex-wrap items-center gap-2"><span className={`inline-flex size-5 items-center justify-center rounded-full text-[11px] font-semibold ${passo1Ok ? 'bg-[var(--ok)] text-white' : 'bg-[var(--brand-soft)] text-[var(--brand)]'}`}>{passo1Ok ? '✓' : '1'}</span>
                     <span className="flex-1 min-w-48">{t('pitch.passo1')}</span>
-                    {me?.genieOneUrl && <Button size="sm" variant="outline" asChild><a href={me.genieOneUrl} target="_blank" rel="noreferrer"><ExternalLink className="size-4" />{t('pitch.abrirGenieOne')}</a></Button>}</li>
+                    {me?.genieOneUrl && <Button size="sm" variant="outline" asChild><a href={me.genieOneUrl} target="_blank" rel="noreferrer" onClick={() => setAbriuGenie(true)}><ExternalLink className="size-4" />{t('pitch.abrirGenieOne')}</a></Button>}</li>
                   <li className="flex flex-wrap items-center gap-2"><span className={`inline-flex size-5 items-center justify-center rounded-full text-[11px] font-semibold ${telaOn ? 'bg-[var(--ok)] text-white' : 'bg-[var(--brand-soft)] text-[var(--brand)]'}`}>{telaOn ? '✓' : '2'}</span>
                     <span className="flex-1 min-w-48">{t('pitch.passo2a')}<b>{t('pitch.obrigatorio')}</b>{t('pitch.passo2b')}</span>
                     <Button size="sm" variant={telaOn ? 'secondary' : 'default'} onClick={() => void (telaOn ? Promise.resolve(pararTela()) : compartilhar())}><MonitorUp className="size-4" />{telaOn ? t('pitch.telaCompartilhada') : t('pitch.compartilharTelaBtn')}</Button></li>
