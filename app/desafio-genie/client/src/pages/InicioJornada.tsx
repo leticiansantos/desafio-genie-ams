@@ -111,7 +111,7 @@ function CardFase({ j, acoes, onMudou }: { j: Jornada; acoes: Acoes; onMudou: ()
           <Passo ok={c.dados} titulo={t('jornada.fase1.p3')} texto={c.planilha && !c.perguntaPlanilha ? t('jornada.fase1.p3PerguntePlanilha') : t('jornada.fase1.p3Texto')}
             acao={<div className="flex flex-wrap gap-2">
               <Button size="sm" variant="outline" className="gap-1.5" onClick={() => acoes.onTenhoDados(true)}><Database className="size-4" />{t('jornada.fase1.p3Sim')}</Button>
-              <Button size="sm" className="gap-1.5" onClick={() => void navigate('/dados?aba=planilha')}><Upload className="size-4" />{t('jornada.fase1.p3Planilha')}</Button>
+              <Button size="sm" className="gap-1.5" onClick={() => void navigate('/dados?aba=planilha' + hojeParam().replace('?', '&'))}><Upload className="size-4" />{t('jornada.fase1.p3Planilha')}</Button>
               <Button size="sm" variant="outline" className="gap-1.5" onClick={() => void navigate('/dados?aba=sharepoint')}><Plug className="size-4" />{t('jornada.fase1.p3Sharepoint')}</Button>
             </div>} />
           {c.dados && c.tenhoDados === true && (
@@ -257,7 +257,7 @@ export function InicioJornada() {
       {erroAchou && <Alert variant="destructive"><AlertDescription>{erroAchou}</AlertDescription></Alert>}
       <div className="flex flex-wrap gap-2">
         <Button size="sm" onClick={() => tenhoDados(true)}>{t('jornada.achou.sim')}</Button>
-        <Button size="sm" variant="outline" className="gap-1.5" onClick={() => registrarAchou(false, () => { void navigate('/dados?aba=planilha'); })}><Upload className="size-4" />{t('jornada.achou.nao')}</Button>
+        <Button size="sm" variant="outline" className="gap-1.5" onClick={() => registrarAchou(false, () => { void navigate('/dados?aba=planilha' + hojeParam().replace('?', '&')); })}><Upload className="size-4" />{t('jornada.achou.nao')}</Button>
       </div>
     </CardContent></Card>
   ) : null;
