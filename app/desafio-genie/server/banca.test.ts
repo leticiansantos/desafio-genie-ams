@@ -1,8 +1,12 @@
 import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { AreasSchema, bancaVista, type Banca } from './jornada';
-import { ABERTURA, ENCERRAMENTO, falasDa, frasesDaBanca, promptPainel } from './pitch';
+import { chat } from './modelos';
+import { ABERTURA, avaliar, ENCERRAMENTO, falasDa, frasesDaBanca, promptPainel } from './pitch';
+
+// The panel model is mocked: only avaliar() calls it, the other tests never reach it.
+vi.mock('./modelos', async (original) => ({ ...(await original<typeof import('./modelos')>()), chat: vi.fn() }));
 
 /** The company panel (persona) of the pitch: without the block the app keeps "a banca do Genie"; with it, the name, the lines and the style. */
 const BANCA: Banca = {
@@ -90,5 +94,30 @@ describe('banca do pitch com bloco (AMS)', () => {
     const aviso = b?.aviso as { pt: string; en: string };
     expect(aviso.pt).toMatch(/banca de IA/);
     expect(aviso.en).toMatch(/AI panel/);
+  });
+});
+
+describe('avaliar: evidência citada pela banca', () => {
+  const FALA = 'Na Qualidade a análise de desvios por bobina levava dois dias. Com o Genie One o analista pergunta quais desvios subiram nesta semana e recebe a resposta em um minuto, economizando trinta horas por mês.';
+  const resposta = (evidencias: Record<string, string>) => JSON.stringify({
+    caso: 'Desvios por bobina',
+    criterios: ['dor', 'caso', 'resultado', 'exemplo', 'clareza'].map((id) => ({ id, nota: 95, evidencia: evidencias[id] ?? 'análise de desvios por bobina levava dois dias' })),
+    pontos_fortes: [], melhorias: [],
+  });
+  beforeEach(() => { vi.mocked(chat).mockReset(); });
+
+  it('caps a criterion with empty evidence at 40', async () => {
+    vi.mocked(chat).mockResolvedValue(resposta({ resultado: '' }));
+    const a = await avaliar(FALA, ['Tela do Genie One com a pergunta sobre desvios'], 200, 'avaliacao');
+    const r = a.criterios.find((c) => c.id === 'resultado');
+    expect(r?.nota).toBe(40);
+    expect(r?.evidencia).toBe('');
+    expect(a.criterios.find((c) => c.id === 'dor')?.nota).toBe(95);
+  });
+
+  it('caps evidence made only of short words (nothing palavras() keeps)', async () => {
+    vi.mocked(chat).mockResolvedValue(resposta({ caso: 'o e a de um' }));
+    const a = await avaliar(FALA, ['Tela do Genie One'], 200, 'avaliacao');
+    expect(a.criterios.find((c) => c.id === 'caso')?.nota).toBe(40);
   });
 });

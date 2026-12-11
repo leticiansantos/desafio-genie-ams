@@ -231,8 +231,9 @@ export async function avaliar(transcricao: string, telas: string[], segundos: nu
       if (faltam.length) throw new Error(`avaliação sem os critérios ${faltam.join(', ')}`);
       // The caps are applied again here, and the criteria shown carry the capped value, so the screen and the score agree.
       // An evidence the panel cites must really be in what the person said or showed; otherwise that criterion is capped.
+      // No evidence at all (or only short words) is not proof either: it is capped too.
       const base = palavras(`${transcricao} ${telas.join(' ')}`);
-      const confere = (ev: string) => { const w = [...palavras(ev)]; return w.length === 0 || w.filter((p) => base.has(p)).length / w.length >= 0.7; };
+      const confere = (ev: string) => { const w = [...palavras(ev)]; return w.length > 0 && w.filter((p) => base.has(p)).length / w.length >= 0.7; };
       const criterios = a.criterios.map((c0) => (confere(c0.evidencia) ? c0 : { ...c0, evidencia: '', nota: Math.min(c0.nota, 40) })).map((c) => ({ ...c, nota: Math.round(c.id === 'clareza' && segundos < 120 ? Math.min(c.nota, 60) : c.id === 'exemplo' && telas.length === 0 ? Math.min(c.nota, 20) : c.nota) }));
       return { ...a, criterios, nota: notaFinal(criterios, segundos, telas.length) };
     } catch (e) { erro = e; console.log('[pitch] avaliação: tentativa', tentativa + 1, 'falhou:', (e as Error).message.slice(0, 200)); }
