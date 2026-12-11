@@ -898,7 +898,7 @@ export async function setupMissoes(kit: Kit) {
       if (s.quiz_ok) { res.json({ ok: true, correta: true }); return; }
       // No attempt limit: the mission is only complete with the right answer, so a cap would lock the person out.
       const correta = [m.quiz.resposta, missaoEm(CFG_IDIOMA.en, m.codigo)?.quiz?.resposta, missaoEm(CFG_IDIOMA.es, m.codigo)?.quiz?.resposta].includes(b.data.resposta);
-      await kit.lakebase.query(`UPDATE ${S}.missao_status SET quiz_resposta = $3, quiz_ok = $4, quiz_tentativas = quiz_tentativas + 1 WHERE email = $1 AND missao = $2`,
+      await kit.lakebase.query(`UPDATE ${S}.missao_status SET quiz_resposta = $3, quiz_ok = quiz_ok OR $4, quiz_tentativas = quiz_tentativas + 1 WHERE email = $1 AND missao = $2`,
         [email, m.codigo, b.data.resposta, correta]);
       await kit.lakebase.query(`INSERT INTO ${S}.evento (email, tipo, missao, texto, detalhe) VALUES ($1, 'quiz', $2, $3, $4)`,
         [email, m.codigo, b.data.resposta, JSON.stringify({ correta })]);
