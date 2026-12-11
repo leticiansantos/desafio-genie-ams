@@ -140,7 +140,7 @@ export function ComunidadePage() {
     (tipo === 'todas' || (tipo === 'destaque' ? Boolean(p.destaque) : p.tipo === tipo)) && (area === 'todas' || p.area === area)), [d, tipo, area]);
   const areas = useMemo(() => [...new Set((d?.publicacoes ?? []).map((p) => p.area).filter(Boolean))].sort(), [d]);
 
-  if (erro) return <LoadError what={t('comunidade.erroCarregar', { error: erro })} onRetry={carregar} />;
+  if (erro !== null) return <LoadError what={t('comunidade.erroCarregar', { error: erro })} onRetry={carregar} />;
   if (!d || !me) return <div className="space-y-4"><Skeleton className="h-10 w-72" /><Skeleton className="h-40 w-full" /><div className="grid gap-3 md:grid-cols-2"><Skeleton className="h-48" /><Skeleton className="h-48" /></div></div>;
 
   const reagir = (p: Publicacao) => {

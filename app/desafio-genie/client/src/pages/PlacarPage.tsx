@@ -50,7 +50,7 @@ export function PlacarPage({ embutido = false }: { embutido?: boolean }) {
   // Texts come from the server in the page language: load again when it changes.
   useEffect(() => { carregar(); }, [carregar, idioma]);
 
-  if (erro) return <LoadError what={t('ranking.erroPlacar', { error: erro })} onRetry={carregar} />;
+  if (erro !== null) return <LoadError what={t('ranking.erroPlacar', { error: erro })} onRetry={carregar} />;
   if (!d) return <div className="space-y-4"><Skeleton className="h-10 w-64" /><Skeleton className="h-48 w-full" /><Skeleton className="h-64 w-full" /></div>;
 
   const falta = d.eu && d.eu.acima !== null ? d.eu.acima - d.eu.pontos + 1 : null;

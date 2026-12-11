@@ -73,7 +73,7 @@ export function ConquistasPage({ embutido = false }: { embutido?: boolean }) {
   const { idioma } = useIdioma();
   // Texts come from the server in the page language: load again when it changes.
   useEffect(() => { carregar(); }, [carregar, idioma]);
-  if (erro) return <LoadError what={t('ranking.erroConquistas', { error: erro })} onRetry={carregar} />;
+  if (erro !== null) return <LoadError what={t('ranking.erroConquistas', { error: erro })} onRetry={carregar} />;
   if (!lista || !me) return <div className="space-y-4"><Skeleton className="h-10 w-64" /><div className="grid gap-3 grid-cols-2 md:grid-cols-4">{[0, 1, 2, 3].map((i) => <Skeleton key={i} className="h-56" />)}</div></div>;
 
   const ganhos = lista.filter((c) => c.ganho).length;
