@@ -69,6 +69,17 @@ interface Ctx {
   S: string; userOf: (req: Request) => string;
 }
 
+/**
+ * Drops a table of the person, with her login, only inside the spreadsheet schema of her area. Returns true only when the
+ * table is gone (DROP IF EXISTS succeeded) or lies outside the area's schema (not ours to drop); false when the DROP failed.
+ */
+export async function apagarTabela(tok: string, fq: string, schema: string): Promise<boolean> {
+  if (fq.split('.').length !== 3) return false;
+  // A table left in the schema of the person's former area is not the app's to drop: the record goes (as before), the table stays.
+  if (!fq.toLowerCase().startsWith(`${schema.toLowerCase()}.`)) { console.warn('[planilha] tabela fora do schema da área, só o registro sai:', fq); return true; }
+  try { await sqlPessoa(tok, `DROP TABLE IF EXISTS ${cite(fq)}`, []); return true; } catch (e) { console.error('[planilha] drop', fq, (e as Error).message); return false; }
+}
+
 export function rotasPlanilha(app: Application, { q, S, userOf }: Ctx): void {
   const rota = (fn: (req: Request, res: Response) => Promise<void>) => async (req: Request, res: Response) => {
     try { await fn(req, res); } catch (e) {
@@ -85,12 +96,6 @@ export function rotasPlanilha(app: Application, { q, S, userOf }: Ctx): void {
   /** Rows of one file of the person (old rows kept "file · sheet" in arquivo). */
   const linhasDoArquivo = async (email: string, arquivo: string) => (await q(`SELECT id, tabela FROM ${S}.planilha WHERE email = $1 AND (arquivo = $2 OR (parte IS NULL AND arquivo LIKE $3))`,
     [email, arquivo, `${arquivo.replace(/[\\%_]/g, (m) => `\\${m}`)} · %`])).rows.map((r) => ({ id: String(r.id), tabela: String(r.tabela) }));
-  /** Drops a table of the person, with her login, only inside the spreadsheet schema of her area. */
-  const apagarTabela = async (tok: string, fq: string, schema: string) => {
-    if (!fq.toLowerCase().startsWith(`${schema.toLowerCase()}.`) || fq.split('.').length !== 3) return;
-    await sqlPessoa(tok, `DROP TABLE IF EXISTS ${cite(fq)}`, []).catch((e: unknown) => { console.error('[planilha] drop', fq, (e as Error).message); });
-  };
-
   // Delete a spreadsheet: its tables (the person owns them), its files in the private volume and the app rows.
   app.delete('/api/dados/planilha', rota(async (req, res) => {
     if (!AREAS) throw new ErroDados(404, 'A jornada Seus dados não está ativa neste app.');
@@ -103,7 +108,14 @@ export function rotasPlanilha(app: Application, { q, S, userOf }: Ctx): void {
     const tok = tokenDe(req);
     const linhas = await linhasDoArquivo(email, arquivo);
     if (!linhas.length) { res.json({ ok: true, tabelas: 0 }); return; }
-    for (const r of linhas) await apagarTabela(tok, r.tabela, a.schemaPlanilhas);
+    // Only rows whose table is really gone leave the app: a failed DROP must not leave an orphan table with no trace.
+    const apagadas: typeof linhas = [];
+    for (const r of linhas) if (await apagarTabela(tok, r.tabela, a.schemaPlanilhas)) apagadas.push(r);
+    if (apagadas.length < linhas.length) {
+      if (apagadas.length) await q(`DELETE FROM ${S}.planilha WHERE id = ANY($1::bigint[])`, [apagadas.map((r) => r.id)]);
+      const n = linhas.length - apagadas.length;
+      throw new ErroDados(502, `Não consegui apagar ${n} ${n === 1 ? 'tabela' : 'tabelas'} desta planilha. Tente de novo em instantes.`);
+    }
     // Files of this spreadsheet in u_<person>: the upload (<base>.<ext>) and the clean CSVs (<base>.<...>.csv).
     const [cat, sch] = a.schemaPlanilhas.split('.');
     const dir = `/Volumes/${cat}/${sch}/${volumeDe(email)}`;

@@ -1,5 +1,8 @@
-import { describe, expect, it } from 'vitest';
-import { ident, nomeTabela, separador, volumeDe } from './planilha';
+import { describe, expect, it, vi } from 'vitest';
+import { apagarTabela, ident, nomeTabela, separador, volumeDe } from './planilha';
+import { ErroDados, sqlPessoa } from './genieOne';
+
+vi.mock('./genieOne', async (orig) => ({ ...(await orig<typeof import('./genieOne')>()), sqlPessoa: vi.fn() }));
 
 describe('planilha', () => {
   it('builds a safe table name from the user and the file', () => {
@@ -32,5 +35,23 @@ describe('nomes e sugestões', () => {
   it('reads the 3 follow-ups from JSON or lines', () => {
     expect(lerSugestoes('```json\n["Qual o custo por tabela?", "Como fica com 50 tabelas?", "E em reais?", "Mais uma?"]\n```')).toHaveLength(3);
     expect(lerSugestoes('1. Qual a maior economia?\n2) Quando o BDC compensa?')).toEqual(['Qual a maior economia?', 'Quando o BDC compensa?']);
+  });
+});
+
+describe('apagarTabela', () => {
+  const sql = vi.mocked(sqlPessoa);
+  it('returns true when the DROP succeeds', async () => {
+    sql.mockReset(); sql.mockResolvedValue([]);
+    expect(await apagarTabela('tok', 'main.planilhas.t1', 'main.planilhas')).toBe(true);
+    expect(sql.mock.calls[0][1]).toBe('DROP TABLE IF EXISTS `main`.`planilhas`.`t1`');
+  });
+  it('returns false (does not throw) when the DROP fails, so the app keeps the record', async () => {
+    sql.mockReset(); sql.mockRejectedValue(new ErroDados(403, 'Sem permissão'));
+    expect(await apagarTabela('tok', 'main.planilhas.t1', 'main.planilhas')).toBe(false);
+  });
+  it('lets the record of a table from a former area go without dropping it (no endless 502)', async () => {
+    sql.mockReset();
+    expect(await apagarTabela('tok', 'main.outro.t1', 'main.planilhas')).toBe(true);
+    expect(sql).not.toHaveBeenCalled();
   });
 });
