@@ -334,13 +334,18 @@ function MapaDados({ ativa, onPerguntar }: { ativa: boolean; onPerguntar: (texto
   const [erro, setErro] = useState<string | null>(null);
   const [sel, setSel] = useState<No | null>(null);
   const [colunas, setColunas] = useState<z.infer<typeof ColunasSchema>['colunas'] | null>(null);
+  const [erroColunas, setErroColunas] = useState(false);
+  // Only the latest map / table answer counts: clicking A then B must not show A's data under B.
+  const pedidoMapa = useRef(0);
+  const selId = useRef('');
   const carregar = useCallback((v: string) => {
     const [c, s] = v.split('.');
     if (!c || !s) return;
     try { localStorage.setItem(CHAVE_SCHEMA, v); } catch { /* private mode */ }
-    setCarregando(true); setSel(null); setColunas(null); setErro(null);
+    const n = ++pedidoMapa.current;
+    setCarregando(true); setSel(null); setColunas(null); setErroColunas(false); setErro(null);
     getJson(`/api/dados/mapa?catalogo=${encodeURIComponent(c)}&schema=${encodeURIComponent(s)}`, MapaSchema)
-      .then(setMapa).catch((e: Error) => setErro(e.message)).finally(() => setCarregando(false));
+      .then((x) => { if (n === pedidoMapa.current) setMapa(x); }).catch((e: Error) => { if (n === pedidoMapa.current) setErro(e.message); }).finally(() => { if (n === pedidoMapa.current) setCarregando(false); });
   }, []);
   // First visit to the tab: list the schemas the person can see and reopen the last map chosen on this computer.
   const iniciado = useRef(false);
@@ -350,11 +355,12 @@ function MapaDados({ ativa, onPerguntar }: { ativa: boolean; onPerguntar: (texto
     getJson('/api/dados/schemas', SchemasSchema).then((x) => {
       setSchemas(x.schemas);
       if (escolhido && x.schemas.some((s) => `${s.catalogo}.${s.schema}` === escolhido)) carregar(escolhido);
-    }).catch((e: Error) => setErro(e.message));
+    }).catch((e: Error) => { iniciado.current = false; setErro(e.message); }); // a failed list is asked again on the next visit to the tab
   }, [ativa, escolhido, carregar]);
   const escolher = (n: No) => {
-    setSel(n); setColunas(null);
-    if (n.id.split('.').length === 3) getJson(`/api/dados/tabela?fq=${encodeURIComponent(n.id)}`, ColunasSchema).then((x) => setColunas(x.colunas)).catch(() => setColunas([]));
+    setSel(n); setColunas(null); setErroColunas(false); selId.current = n.id;
+    if (n.id.split('.').length === 3) getJson(`/api/dados/tabela?fq=${encodeURIComponent(n.id)}`, ColunasSchema)
+      .then((x) => { if (selId.current === n.id) setColunas(x.colunas); }).catch(() => { if (selId.current === n.id) setErroColunas(true); });
   };
   const det = sel ? lerDetalhe(sel) : null;
   const grafo: Grafo | null = mapa?.grafo ?? null;
@@ -395,7 +401,7 @@ function MapaDados({ ativa, onPerguntar }: { ativa: boolean; onPerguntar: (texto
                     </div>
                   )}
                   <div className="font-medium pt-1">{t('dados.mapa.colunas')}</div>
-                  {!colunas ? <Skeleton className="h-24 w-full" /> : (
+                  {erroColunas ? <p className="text-muted-foreground">{t('dados.chat.erroColunas')}</p> : !colunas ? <Skeleton className="h-24 w-full" /> : (
                     <ul className="max-h-64 overflow-auto text-xs space-y-1">
                       {colunas.map((c) => <li key={c.nome}><span className="font-mono">{c.nome}</span> <span className="text-muted-foreground">{c.tipo}</span>{c.comentario && <div className="text-muted-foreground">{c.comentario}</div>}</li>)}
                     </ul>
