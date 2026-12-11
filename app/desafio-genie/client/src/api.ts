@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { idiomaAtual } from './i18n';
+import { idiomaAtual, t } from './i18n';
 
 const StatusSchema = z.object({
   perguntaOk: z.boolean(), quizOk: z.boolean(), quizTentativas: z.number(), genieOne: z.boolean(), tarefa: z.boolean(), concluida: z.boolean(),
@@ -112,10 +112,19 @@ export function hojeParam(): string {
   return h ? `?hoje=${encodeURIComponent(h)}` : '';
 }
 
+/** Error of a GET the server refused: keeps the HTTP status so callers can tell "not allowed" (403) from "broke" (5xx). */
+export class ErroHttp extends Error {
+  status: number;
+  constructor(message: string, status: number) { super(message); this.status = status; }
+}
+
+/** Text of a failed answer: the server message, else the status text (empty on HTTP/2), else the code. */
+const motivoHttp = (j: unknown, r: Response): string => RespSchema.safeParse(j).data?.error || r.statusText || `HTTP ${r.status}`;
+
 export async function getJson<T>(url: string, schema: z.ZodType<T>): Promise<T> {
   const r = await fetch(url, { headers: { Accept: 'application/json', 'X-Idioma': idiomaAtual() } });
   const j: unknown = await r.json().catch(() => null);
-  if (!r.ok) throw new Error(RespSchema.safeParse(j).data?.error ?? r.statusText);
+  if (!r.ok) throw new ErroHttp(motivoHttp(j, r), r.status);
   return schema.parse(j);
 }
 
@@ -123,14 +132,14 @@ const RespSchema = z.object({ error: z.string().optional(), correta: z.boolean()
 export type Resp = z.infer<typeof RespSchema> & { ok: boolean };
 
 /** Message for a request that never reached the server (network down, VPN, expired session redirect). */
-export const ERRO_REDE = 'Sem conexão com o app agora. Confira a internet e tente de novo.';
+export const erroRede = (): string => t('geral.erroRede');
 export async function post(url: string, body: unknown, method: 'POST' | 'DELETE' = 'POST'): Promise<Resp> {
   let r: Response;
   try { r = await fetch(url + hojeParam(), { method, headers: { 'Content-Type': 'application/json', 'X-Idioma': idiomaAtual() }, body: JSON.stringify(body) }); }
-  catch { return { ok: false, error: ERRO_REDE }; }
+  catch { return { ok: false, error: erroRede() }; }
   const j: unknown = await r.json().catch(() => ({}));
   const d = RespSchema.safeParse(j).data ?? {};
-  if (!r.ok) return { ok: false, error: d.error ?? r.statusText };
+  if (!r.ok) return { ok: false, error: motivoHttp(j, r) };
   return { ...d, ok: true };
 }
 
@@ -138,12 +147,12 @@ export async function post(url: string, body: unknown, method: 'POST' | 'DELETE'
 export async function postJson<T>(url: string, body: unknown, schema: z.ZodType<T>): Promise<{ ok: true; data: T } | { ok: false; error: string; status?: number }> {
   let r: Response;
   try { r = await fetch(url + hojeParam(), { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Idioma': idiomaAtual() }, body: JSON.stringify(body) }); }
-  catch { return { ok: false, error: ERRO_REDE }; }
+  catch { return { ok: false, error: erroRede() }; }
   const j: unknown = await r.json().catch(() => ({}));
-  if (!r.ok) return { ok: false, error: RespSchema.safeParse(j).data?.error ?? r.statusText, status: r.status };
+  if (!r.ok) return { ok: false, error: motivoHttp(j, r), status: r.status };
   const p = schema.safeParse(j);
   return p.success ? { ok: true, data: p.data } : { ok: false, error: 'Resposta inesperada do servidor' };
 }
 
 /** Day and month of an ISO date: DD/MM in Portuguese and Spanish, MM/DD in English. */
-export const fmtData = (iso: string) => { const [, m, d] = iso.split('-'); return idiomaAtual() === 'en' ? `${m}/${d}` : `${d}/${m}`; };
+export const fmtData = (iso: string) => { if (!iso) return ''; const [, m, d] = iso.split('-'); return idiomaAtual() === 'en' ? `${m}/${d}` : `${d}/${m}`; };

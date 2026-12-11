@@ -4,6 +4,7 @@ import { Alert, AlertDescription, Button, Card, CardContent, Input, Label, Skele
 import { Lock, Trash2, UserPlus } from 'lucide-react';
 import { getJson, post } from '../api';
 import { useMe } from '../lib/me';
+import { useTrava } from '../lib/trava';
 import { LoadError, PersonMark, SectionTitle } from './ui';
 
 const EquipeSchema = z.object({
@@ -21,6 +22,7 @@ export function AdminEmbaixadores() {
   const [msg, setMsg] = useState<{ ok: boolean; t: string } | null>(null);
   const [email, setEmail] = useState('');
   const [nome, setNome] = useState('');
+  const { ocupado, rodar } = useTrava();
   const carregar = useCallback(() => {
     getJson('/api/admin/embaixadores', EquipeSchema).then((x) => { setD(x); setErro(null); }).catch((e: Error) => setErro(e.message));
   }, []);
@@ -28,18 +30,18 @@ export function AdminEmbaixadores() {
   if (erro) return <LoadError what={`Não foi possível carregar a equipe: ${erro}`} onRetry={carregar} />;
   if (!d) return <Skeleton className="h-56 w-full" />;
   const valido = /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim()) && nome.trim().length >= 2;
-  const adicionar = async () => {
+  const adicionar = () => rodar(async () => {
     const r = await post('/api/admin/embaixadores', { email, nome });
     setMsg(r.ok ? { ok: true, t: `${nome} agora é embaixador: na próxima vez que abrir o app, verá esta área.` } : { ok: false, t: r.error ?? 'Erro' });
     if (r.ok) { setEmail(''); setNome(''); recarregar(); }
     carregar();
-  };
-  const remover = async (alvo: string, n: string) => {
+  });
+  const remover = (alvo: string, n: string) => rodar(async () => {
     if (!window.confirm(`Remover ${n} da equipe de embaixadores? A pessoa continua participando do programa.`)) return;
     const r = await post(`/api/admin/embaixadores/${encodeURIComponent(alvo)}`, {}, 'DELETE');
     setMsg(r.ok ? { ok: true, t: `${n} deixou de ser embaixador. Continua participando do programa normalmente.` } : { ok: false, t: r.error ?? 'Erro' });
     carregar(); recarregar();
-  };
+  });
 
   return (
     <div className="grid gap-4 lg:grid-cols-[1.3fr_1fr]">
@@ -61,7 +63,7 @@ export function AdminEmbaixadores() {
               <div className="text-sm font-medium truncate">{e.nome}{e.email === d.eu ? ' (você)' : ''}</div>
               <div className="text-xs text-muted-foreground truncate">{e.email} · incluído por {e.adicionadoPor}{e.participa ? '' : ' · ainda não abriu o app'}</div>
             </div>
-            {e.email !== d.eu && <Button size="sm" variant="ghost" className="text-[var(--bad)]" onClick={() => void remover(e.email, e.nome)}><Trash2 className="size-4" />Remover</Button>}
+            {e.email !== d.eu && <Button size="sm" variant="ghost" className="text-[var(--bad)]" disabled={ocupado} onClick={() => void remover(e.email, e.nome)}><Trash2 className="size-4" />Remover</Button>}
           </CardContent></Card>
         ))}
         {d.fixos.length === 0 && d.doApp.length === 0 && <p className="text-sm text-muted-foreground">Nenhum embaixador cadastrado.</p>}
@@ -74,7 +76,7 @@ export function AdminEmbaixadores() {
             <Input id="emb-nome" maxLength={120} value={nome} onChange={(e) => setNome(e.target.value)} /></div>
           <div className="space-y-1"><Label htmlFor="emb-email" className="text-xs text-muted-foreground">E-mail da empresa (o mesmo do login)</Label>
             <Input id="emb-email" type="email" value={email} onChange={(e) => setEmail(e.target.value)} placeholder="nome@empresa.com" /></div>
-          <Button onClick={() => void adicionar()} disabled={!valido}><UserPlus className="size-4" />Incluir</Button>
+          <Button onClick={() => void adicionar()} disabled={!valido || ocupado}><UserPlus className="size-4" />Incluir</Button>
           {!valido && <p className="text-xs text-muted-foreground">Falta: {[nome.trim().length < 2 && 'nome', !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim()) && 'e-mail válido'].filter(Boolean).join(' e ')}.</p>}
           <p className="text-xs text-muted-foreground leading-relaxed">
             Embaixadores veem esta área, aprovam publicações e personalizam o app. A pessoa precisa ter acesso ao app pelo grupo do programa no Entra ID.

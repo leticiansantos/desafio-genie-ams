@@ -1,4 +1,4 @@
-import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from 'react';
+import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { getJson, hojeParam, MeSchema, type Me } from '../api';
 import { jaViu, marcarVisto } from './jornada';
 import { aplicarIdioma, definirGlobais, useIdioma, type Idioma } from '../i18n';
@@ -29,10 +29,15 @@ export function MeProvider({ children }: { children: ReactNode }) {
   // ?tour=1 opens the tour directly (link for invitations: "veja como funciona").
   const [manual, setManual] = useState(() => new URLSearchParams(window.location.search).has('tour'));
   const [fechado, setFechado] = useState(false);
+  // Only the latest /api/me answer counts: an older one, read before a language change was saved, would undo the change.
+  const pedido = useRef(0);
+  const meRef = useRef<Me | null>(null);
+  useEffect(() => { meRef.current = me; }, [me]);
   const recarregar = useCallback(() => {
+    const n = ++pedido.current;
     getJson('/api/me' + hojeParam(), MeSchema)
-      .then((m) => { if (m.textosMarca) definirGlobais(m.textosMarca as Record<Idioma, Record<string, string>>); setMe(m); setErro(null); })
-      .catch((e: Error) => setErro(e.message));
+      .then((m) => { if (n !== pedido.current) return; if (m.textosMarca) definirGlobais(m.textosMarca as Record<Idioma, Record<string, string>>); setMe(m); setErro(null); })
+      .catch((e: Error) => { if (n === pedido.current) setErro(e.message); });
   }, []);
   useEffect(recarregar, [recarregar]);
   // Re-render on language change; the choice saved in the account wins over this computer's.
@@ -42,8 +47,9 @@ export function MeProvider({ children }: { children: ReactNode }) {
   useEffect(() => { if (salvo && aplicarIdioma(salvo)) recarregar(); }, [salvo, recarregar]);
   const trocarIdioma = useCallback((l: Idioma) => {
     const mudou = aplicarIdioma(l);
+    pedido.current++; // a /api/me still on its way holds the old language
     setMe((m) => (m ? { ...m, idioma: l } : m));
-    void fetch('/api/me/idioma' + hojeParam(), { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ idioma: l }) }).then(() => { if (mudou) recarregar(); });
+    void fetch('/api/me/idioma' + hojeParam(), { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ idioma: l }) }).then((r) => { if ((r.ok && mudou) || !meRef.current) recarregar(); /* refused: the choice stays on this computer, reloading would bring back the saved one */ }).catch(() => { if (!meRef.current) recarregar(); /* offline: the choice stays on this computer and is saved on the next change */ });
   }, [recarregar]);
   // Customer accent chosen by the ambassadors: replaces the lava default everywhere --cliente is used.
   const cor = me?.corDestaque ?? null;

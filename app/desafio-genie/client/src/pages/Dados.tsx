@@ -3,7 +3,7 @@ import { z } from 'zod';
 import { Alert, AlertDescription, Badge, Button, Card, CardContent, GenieChatMessage, Select, SelectContent, SelectItem, SelectTrigger, SelectValue,
   Skeleton, Tabs, TabsContent, TabsList, TabsTrigger, Textarea } from '@databricks/appkit-ui/react';
 import { ExternalLink } from 'lucide-react';
-import { ERRO_REDE, getJson, postJson } from '../api';
+import { erroRede, getJson, postJson } from '../api';
 import { PageHeader } from '../components/ui';
 import { CabecalhoChat, type InfoAgente } from '../components/PainelGenie';
 import { GrafoForca } from '../components/GrafoForca';
@@ -43,7 +43,7 @@ const ColunasSchema = z.object({ colunas: z.array(z.object({ nome: z.string(), t
 
 type Resposta = z.infer<typeof RespostaSchema>;
 type Resultado = z.infer<typeof ResultadoSchema>;
-interface Turno { id: string; fim?: number; pergunta: string; conv: string; resp: string; estado: 'trabalhando' | 'completed' | 'incomplete' | 'failed' | 'erro'; dados: Resposta | null; resultados: Map<string, Resultado>; erro?: string; limite?: boolean }
+interface Turno { id: string; fim?: number; pergunta: string; conv: string; resp: string; estado: 'trabalhando' | 'completed' | 'incomplete' | 'failed' | 'erro'; dados: Resposta | null; resultados: Map<string, Resultado>; resultadosFalhos?: Set<string>; erro?: string; limite?: boolean }
 
 const esperar = (ms: number) => new Promise((ok) => setTimeout(ok, ms));
 /** Progress lines for people: no raw query results, no "Thinking:" prefix, no repeats, short. */
@@ -110,7 +110,7 @@ function TurnoView({ turno, area, aviso = true }: { turno: Turno; area?: AreaCha
           {(d?.passos.length ?? 0) > 0 && <><ul className="list-disc pl-5 text-xs text-muted-foreground space-y-0.5">{passosLegiveis(d!.passos).map((p) => <li key={p}>{p}</li>)}</ul><p className="pl-5 text-[11px] text-muted-foreground/80">{t('dados.chat.passosOrigem')}</p></>}
         </CardContent></Card>
       )}
-      {turno.estado === 'erro' && <Alert variant={turno.limite ? 'default' : 'destructive'}><AlertDescription>{turno.limite ? turno.erro : turno.erro === ERRO_REDE ? turno.erro : /403|acesso|permiss/i.test(turno.erro ?? '') ? t('jornada.erros.semAcesso') : t('jornada.erros.genie')}</AlertDescription></Alert>}
+      {turno.estado === 'erro' && <Alert variant={turno.limite ? 'default' : 'destructive'}><AlertDescription>{turno.limite ? turno.erro : turno.erro === erroRede() ? turno.erro : /403|acesso|permiss/i.test(turno.erro ?? '') ? t('jornada.erros.semAcesso') : t('jornada.erros.genie')}</AlertDescription></Alert>}
       {ia && d && (
         <div className="space-y-3">
           <div className="flex items-center gap-2 text-xs font-medium text-muted-foreground">
@@ -123,7 +123,7 @@ function TurnoView({ turno, area, aviso = true }: { turno: Turno; area?: AreaCha
           {d.consultas.map((c, i) => {
             const r = turno.resultados.get(c.itemId);
             if (r && r.total === 0) return null;
-            return <GraficoResultado key={c.itemId} titulo={`${t('dados.chat.consulta')} ${i + 1}`} sql={c.sql} statement={r?.statement ?? null} total={r?.total ?? 0} truncado={r?.truncado ?? false} />;
+            return <GraficoResultado key={c.itemId} titulo={`${t('dados.chat.consulta')} ${i + 1}`} sql={c.sql} statement={r?.statement ?? null} total={r?.total ?? 0} truncado={r?.truncado ?? false} falhou={!r && Boolean(turno.resultadosFalhos?.has(c.itemId))} />;
           })}
           <div className="flex flex-wrap items-center gap-1.5 text-xs">
             <span className="text-muted-foreground">{t('dados.chat.fontes')}:</span>
@@ -193,7 +193,7 @@ export function Chat({ texto, setTexto, caso, area = null, sugestoes = [], evita
       onRespostaRef.current?.();
       for (const c of r.consultas.slice(0, 4)) {
         void getJson(`/api/dados/resultado/${conv}/${resp}/${c.itemId}`, ResultadoSchema)
-          .then((res) => mudar(id, (x) => ({ ...x, resultados: new Map(x.resultados).set(c.itemId, res) }))).catch(() => {});
+          .then((res) => mudar(id, (x) => ({ ...x, resultados: new Map(x.resultados).set(c.itemId, res) }))).catch(() => mudar(id, (x) => ({ ...x, resultadosFalhos: new Set(x.resultadosFalhos).add(c.itemId) })));
       }
       return;
     }
@@ -334,27 +334,33 @@ function MapaDados({ ativa, onPerguntar }: { ativa: boolean; onPerguntar: (texto
   const [erro, setErro] = useState<string | null>(null);
   const [sel, setSel] = useState<No | null>(null);
   const [colunas, setColunas] = useState<z.infer<typeof ColunasSchema>['colunas'] | null>(null);
+  const [erroColunas, setErroColunas] = useState(false);
+  // Only the latest map / table answer counts: clicking A then B must not show A's data under B.
+  const pedidoMapa = useRef(0);
+  const selId = useRef('');
   const carregar = useCallback((v: string) => {
     const [c, s] = v.split('.');
     if (!c || !s) return;
     try { localStorage.setItem(CHAVE_SCHEMA, v); } catch { /* private mode */ }
-    setCarregando(true); setSel(null); setColunas(null); setErro(null);
+    const n = ++pedidoMapa.current;
+    setCarregando(true); setSel(null); setColunas(null); setErroColunas(false); setErro(null);
     getJson(`/api/dados/mapa?catalogo=${encodeURIComponent(c)}&schema=${encodeURIComponent(s)}`, MapaSchema)
-      .then(setMapa).catch((e: Error) => setErro(e.message)).finally(() => setCarregando(false));
+      .then((x) => { if (n === pedidoMapa.current) setMapa(x); }).catch((e: Error) => { if (n === pedidoMapa.current) setErro(e.message); }).finally(() => { if (n === pedidoMapa.current) setCarregando(false); });
   }, []);
   // First visit to the tab: list the schemas the person can see and reopen the last map chosen on this computer.
   const iniciado = useRef(false);
-  useEffect(() => {
-    if (!ativa || iniciado.current) return;
+  const listar = useCallback(() => {
     iniciado.current = true;
     getJson('/api/dados/schemas', SchemasSchema).then((x) => {
-      setSchemas(x.schemas);
+      setSchemas(x.schemas); setErro(null);
       if (escolhido && x.schemas.some((s) => `${s.catalogo}.${s.schema}` === escolhido)) carregar(escolhido);
-    }).catch((e: Error) => setErro(e.message));
-  }, [ativa, escolhido, carregar]);
+    }).catch((e: Error) => { iniciado.current = false; setErro(e.message); }); // a failed list can be asked again
+  }, [escolhido, carregar]);
+  useEffect(() => { if (ativa && !iniciado.current) listar(); }, [ativa, listar]);
   const escolher = (n: No) => {
-    setSel(n); setColunas(null);
-    if (n.id.split('.').length === 3) getJson(`/api/dados/tabela?fq=${encodeURIComponent(n.id)}`, ColunasSchema).then((x) => setColunas(x.colunas)).catch(() => setColunas([]));
+    setSel(n); setColunas(null); setErroColunas(false); selId.current = n.id;
+    if (n.id.split('.').length === 3) getJson(`/api/dados/tabela?fq=${encodeURIComponent(n.id)}`, ColunasSchema)
+      .then((x) => { if (selId.current === n.id) setColunas(x.colunas); }).catch(() => { if (selId.current === n.id) setErroColunas(true); });
   };
   const det = sel ? lerDetalhe(sel) : null;
   const grafo: Grafo | null = mapa?.grafo ?? null;
@@ -370,7 +376,7 @@ function MapaDados({ ativa, onPerguntar }: { ativa: boolean; onPerguntar: (texto
         </div>
         <p className="text-xs text-muted-foreground pb-2">{t('dados.mapa.identidade')}</p>
       </div>
-      {erro && <Alert variant="destructive"><AlertDescription>{t('dados.erro', { error: erro })}</AlertDescription></Alert>}
+      {erro && <Alert variant="destructive"><AlertDescription className="flex flex-wrap items-center gap-2">{t('dados.erro', { error: erro })}{!schemas && <Button size="sm" variant="outline" onClick={listar}>{t('jornada.erros.tentar')}</Button>}</AlertDescription></Alert>}
       {carregando && <Skeleton className="h-96 w-full" />}
       {!carregando && !mapa && !erro && <Card><CardContent className="py-8 text-center text-sm text-muted-foreground">{t('dados.mapa.vazio')}</CardContent></Card>}
       {!carregando && mapa && grafo && (grafo.nos.length === 0
@@ -395,7 +401,7 @@ function MapaDados({ ativa, onPerguntar }: { ativa: boolean; onPerguntar: (texto
                     </div>
                   )}
                   <div className="font-medium pt-1">{t('dados.mapa.colunas')}</div>
-                  {!colunas ? <Skeleton className="h-24 w-full" /> : (
+                  {erroColunas ? <p className="text-muted-foreground">{t('dados.chat.erroColunas')}</p> : !colunas ? <Skeleton className="h-24 w-full" /> : (
                     <ul className="max-h-64 overflow-auto text-xs space-y-1">
                       {colunas.map((c) => <li key={c.nome}><span className="font-mono">{c.nome}</span> <span className="text-muted-foreground">{c.tipo}</span>{c.comentario && <div className="text-muted-foreground">{c.comentario}</div>}</li>)}
                     </ul>

@@ -106,8 +106,10 @@ function gravar(k: string, v: unknown) {
   try { window.localStorage.setItem(k, JSON.stringify(v)); } catch { /* private mode: no memory, the app still works */ }
 }
 
-export const jaViu = (email: string, tour: string) => Boolean(ler<boolean>(chave(email, `tour:${tour}`)));
-export const marcarVisto = (email: string, tour: string) => gravar(chave(email, `tour:${tour}`), true);
+/** Tours seen in this page session: where the browser keeps no storage (private mode, in-app webviews) a closed tour would reopen forever. */
+const vistosNaSessao = new Set<string>();
+export const jaViu = (email: string, tour: string) => vistosNaSessao.has(chave(email, `tour:${tour}`)) || Boolean(ler<boolean>(chave(email, `tour:${tour}`)));
+export const marcarVisto = (email: string, tour: string) => { vistosNaSessao.add(chave(email, `tour:${tour}`)); gravar(chave(email, `tour:${tour}`), true); };
 
 interface Retrato { pontos: number; posicao: number | null; abertas: string[] }
 /** Simulated dates keep their own snapshot so an ambassador testing does not change the real one. */

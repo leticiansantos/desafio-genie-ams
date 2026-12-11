@@ -111,8 +111,8 @@ function CardFase({ j, acoes, onMudou }: { j: Jornada; acoes: Acoes; onMudou: ()
           <Passo ok={c.dados} titulo={t('jornada.fase1.p3')} texto={c.planilha && !c.perguntaPlanilha ? t('jornada.fase1.p3PerguntePlanilha') : t('jornada.fase1.p3Texto')}
             acao={<div className="flex flex-wrap gap-2">
               <Button size="sm" variant="outline" className="gap-1.5" onClick={() => acoes.onTenhoDados(true)}><Database className="size-4" />{t('jornada.fase1.p3Sim')}</Button>
-              <Button size="sm" className="gap-1.5" onClick={() => void navigate('/dados?aba=planilha')}><Upload className="size-4" />{t('jornada.fase1.p3Planilha')}</Button>
-              <Button size="sm" variant="outline" className="gap-1.5" onClick={() => void navigate('/dados?aba=sharepoint')}><Plug className="size-4" />{t('jornada.fase1.p3Sharepoint')}</Button>
+              <Button size="sm" className="gap-1.5" onClick={() => void navigate('/dados?aba=planilha' + hojeParam().replace('?', '&'))}><Upload className="size-4" />{t('jornada.fase1.p3Planilha')}</Button>
+              <Button size="sm" variant="outline" className="gap-1.5" onClick={() => void navigate('/dados?aba=sharepoint' + hojeParam().replace('?', '&'))}><Plug className="size-4" />{t('jornada.fase1.p3Sharepoint')}</Button>
             </div>} />
           {c.dados && c.tenhoDados === true && (
             <p className="-mt-2 pl-8 text-xs text-muted-foreground">{t('jornada.fase1.p3Achou')} <button type="button" className="underline" onClick={() => acoes.onTenhoDados(null)}>{t('jornada.fase1.p3Rever')}</button></p>
@@ -236,6 +236,7 @@ export function InicioJornada() {
   const cad = useCadastro(me!);
   const con = useConectores();
   const [erroCad, setErroCad] = useState<string | null>(null);
+  const [erroAchou, setErroAchou] = useState<string | null>(null);
   if (!me) return <Skeleton className="h-96 w-full" />;
   const registrado = Boolean(me.participante?.registrado);
   const primeiro = me.participante?.nome.split(' ')[0] ?? '';
@@ -243,7 +244,9 @@ export function InicioJornada() {
   const rolar = () => document.getElementById('chat-dados')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
   const irChat = (q: string) => { setModo('dados'); setPedido((p) => ({ q, n: (p?.n ?? 0) + 1 })); rolar(); };
   const irAgente = (q: string) => { setModo('geral'); if (q) setPergGeral(q); rolar(); };
-  const tenhoDados = (v: boolean | null) => { void post('/api/jornada/tenho-dados', { resposta: v }).then(carregar); };
+  // The answer only counts once the server took it: on failure the card stays and says so.
+  const registrarAchou = (v: boolean | null, depois: () => void) => { setErroAchou(null); void post('/api/jornada/tenho-dados', { resposta: v }).then((r) => { if (!r.ok) { setErroAchou(r.error || t('jornada.erros.registro')); return; } depois(); }); };
+  const tenhoDados = (v: boolean | null) => registrarAchou(v, carregar);
   const acoes: Acoes = { onGenieOne: irChat, onAgente: me.genieGeral ? irAgente : irChat, onTenhoDados: tenhoDados };
   // "Did you find your data?" right after the first Genie One answer, until the person answers it.
   const perguntarAchou = Boolean(j && j.checklist.tenhoDados === null && !j.checklist.dados);
@@ -251,9 +254,10 @@ export function InicioJornada() {
     <Card className="py-0 gap-0 border-[var(--brand)] bg-[var(--brand-soft)]/50"><CardContent className="px-5 py-4 space-y-3">
       <div className="flex items-center gap-2 font-medium"><Database className="size-4 text-[var(--brand)]" />{t('jornada.achou.titulo')}</div>
       <p className="text-sm text-muted-foreground">{t('jornada.achou.texto')}</p>
+      {erroAchou && <Alert variant="destructive"><AlertDescription>{erroAchou}</AlertDescription></Alert>}
       <div className="flex flex-wrap gap-2">
         <Button size="sm" onClick={() => tenhoDados(true)}>{t('jornada.achou.sim')}</Button>
-        <Button size="sm" variant="outline" className="gap-1.5" onClick={() => { void post('/api/jornada/tenho-dados', { resposta: false }).then(() => { void navigate('/dados?aba=planilha'); }); }}><Upload className="size-4" />{t('jornada.achou.nao')}</Button>
+        <Button size="sm" variant="outline" className="gap-1.5" onClick={() => registrarAchou(false, () => { void navigate('/dados?aba=planilha' + hojeParam().replace('?', '&')); })}><Upload className="size-4" />{t('jornada.achou.nao')}</Button>
       </div>
     </CardContent></Card>
   ) : null;
@@ -275,6 +279,7 @@ export function InicioJornada() {
       ) : (
         <>
           {erro && <Alert variant="destructive"><AlertDescription>{erro}</AlertDescription></Alert>}
+          {erroAchou && !perguntarAchou && <Alert variant="destructive"><AlertDescription>{erroAchou}</AlertDescription></Alert>}
           {j ? <CardFase j={j} acoes={acoes} onMudou={carregar} /> : <Skeleton className="h-48 w-full" />}
           {j && j.fase !== 'encerrado' && j.checklist.perguntaGenieOne && (j.checklist.tenhoDados !== null || j.checklist.dados) && (
             <ConviteWorkshop participou={j.participou} respondeu={j.respondeuWorkshop} onMudou={carregar} />

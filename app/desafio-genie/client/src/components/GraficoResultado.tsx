@@ -4,7 +4,7 @@ import { datasLegiveis, ordenarPeriodos, planoGrafico, rotuloSeguro } from '../.
 import { localeAtual, useIdioma } from '../i18n';
 
 interface Statement { manifest: { schema: { columns: { name: string; type_name: string }[] } }; result: { data_array: (string | null)[][] } }
-interface Props { titulo: string; sql: string; statement: Statement | null; total: number; truncado: boolean }
+interface Props { titulo: string; sql: string; statement: Statement | null; total: number; truncado: boolean; falhou?: boolean }
 
 const legivel = (c: string) => c.replace(/_/g, ' ');
 
@@ -12,7 +12,7 @@ const legivel = (c: string) => c.replace(/_/g, ' ');
  * One Genie One query result: chart with ONE measure at a time (counts and percentages never share an axis), the table and
  * the SQL. The default measure is the percentage when there is one; the chips switch it.
  */
-export function GraficoResultado({ titulo, sql, statement, total, truncado }: Props) {
+export function GraficoResultado({ titulo, sql, statement, total, truncado, falhou = false }: Props) {
   const { t } = useIdioma();
   const cols = statement?.manifest.schema.columns ?? [];
   const linhas = statement?.result.data_array ?? [];
@@ -72,7 +72,7 @@ export function GraficoResultado({ titulo, sql, statement, total, truncado }: Pr
           {aba('sql', 'SQL')}
         </div>
       </div>
-      {!statement && v !== 'sql' && <p className="text-xs text-muted-foreground">{t('dados.chat.carregandoResultado')}</p>}
+      {!statement && v !== 'sql' && <p className="text-xs text-muted-foreground">{falhou ? t('dados.chat.erroResultado') : t('dados.chat.carregandoResultado')}</p>}
       {statement && v === 'grafico' && plano.tipo !== 'tabela' && m && (
         <div className="space-y-2">
           {plano.metricas.length > 1 && (

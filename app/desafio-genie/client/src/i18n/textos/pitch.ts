@@ -25,6 +25,7 @@ export const pitch = secao({
     'treinoDesc~banca': 'Sem nota. Prepara você para o pitch no estilo de {{banca}}, com feedback do que melhorar.',
     avaliacao: 'Avaliação',
     avaliacaoDesc: 'Vale para o ranking. Conta a maior nota.',
+    avaliacaoAbre: 'Abre em {{abre}}. Vale para o ranking.',
     rubrica: 'Rubrica',
     exemplo: 'Exemplo de pitch que tira cerca de 90',
     premios: 'Prêmios das 10 maiores notas',
@@ -87,6 +88,7 @@ export const pitch = secao({
     fim: 'Obrigada, já estou avaliando o seu pitch.',
     resultado: {
       semFala: 'Não ouvimos o seu pitch',
+      indisponivel: 'Avaliação indisponível', indisponivelTexto: 'Não há avaliação para esta tentativa (ela pode ainda estar em andamento ou ter falhado). Tente de novo.', anuladoTexto: 'Esta tentativa foi anulada pelos embaixadores e não conta para o ranking.',
       semFalaTexto: 'A transcrição ficou curta demais para avaliar. Confira se o microfone certo está ligado e fale perto dele.',
       voltar: 'Voltar',
       tentarDeNovo: 'Tentar de novo',
@@ -133,6 +135,7 @@ export const pitch = secao({
     'treinoDesc~banca': 'No score. Prepares you for the pitch in the style of {{banca}}, with feedback on what to improve.',
     avaliacao: 'Scored',
     avaliacaoDesc: 'Counts for the ranking. Your highest score is used.',
+    avaliacaoAbre: 'Opens on {{abre}}. Counts for the ranking.',
     rubrica: 'Rubric',
     exemplo: 'Example pitch that scores around 90',
     premios: 'Awards for the top 10 scores',
@@ -195,6 +198,7 @@ export const pitch = secao({
     fim: 'Thank you, I am now scoring your pitch.',
     resultado: {
       semFala: 'We did not hear your pitch',
+      indisponivel: 'Evaluation unavailable', indisponivelTexto: 'There is no evaluation for this attempt (it may still be running or may have failed). Try again.', anuladoTexto: 'The ambassadors voided this attempt and it does not count for the ranking.',
       semFalaTexto: 'The transcript was too short to score. Check that the right microphone is on and speak close to it.',
       voltar: 'Back',
       tentarDeNovo: 'Try again',
@@ -241,6 +245,7 @@ export const pitch = secao({
     'treinoDesc~banca': 'Sin nota. Te prepara para el pitch al estilo de {{banca}}, con retroalimentación sobre qué mejorar.',
     avaliacao: 'Evaluación',
     avaliacaoDesc: 'Cuenta para el ranking. Se usa la mejor nota.',
+    avaliacaoAbre: 'Abre el {{abre}}. Cuenta para el ranking.',
     rubrica: 'Rúbrica',
     exemplo: 'Ejemplo de pitch que obtiene cerca de 90',
     premios: 'Premios de las 10 mejores notas',
@@ -303,6 +308,7 @@ export const pitch = secao({
     fim: 'Gracias, ya estoy evaluando su pitch.',
     resultado: {
       semFala: 'No escuchamos su pitch',
+      indisponivel: 'Evaluación no disponible', indisponivelTexto: 'No hay evaluación para este intento (puede estar en curso o haber fallado). Inténtalo de nuevo.', anuladoTexto: 'Los embajadores anularon este intento y no cuenta para el ranking.',
       semFalaTexto: 'La transcripción quedó demasiado corta para evaluar. Verifique que esté encendido el micrófono correcto y hable cerca de él.',
       voltar: 'Volver',
       tentarDeNovo: 'Intentar de nuevo',

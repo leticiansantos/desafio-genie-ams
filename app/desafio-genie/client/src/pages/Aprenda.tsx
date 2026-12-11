@@ -26,7 +26,7 @@ export function AprendaPage() {
   }, []);
   // Texts come from the server in the page language: load again when it changes.
   useEffect(() => { carregar(); }, [carregar, idioma]);
-  if (erro) return <LoadError what={t('aprenda.erroCarregar', { error: erro })} onRetry={carregar} />;
+  if (erro !== null) return <LoadError what={t('aprenda.erroCarregar', { error: erro })} onRetry={carregar} />;
   if (!d) return <div className="space-y-4"><Skeleton className="h-10 w-64" /><div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">{[0, 1, 2].map((i) => <Skeleton key={i} className="h-72" />)}</div></div>;
 
   const alternar = (v: Video) => {

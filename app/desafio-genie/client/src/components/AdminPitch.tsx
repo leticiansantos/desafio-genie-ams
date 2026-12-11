@@ -8,6 +8,8 @@ import { Ban, Download, Eye } from 'lucide-react';
 import { getJson, PitchSchema, post } from '../api';
 import { useMe } from '../lib/me';
 import { LoadError, PersonMark } from './ui';
+import { useTrava } from '../lib/trava';
+import { celCsv } from '../../../shared/csv';
 
 const ResumoSchema = z.object({ caso: z.string().default(''), area: z.string().default(''), problema: z.string().default(''), resultado: z.string().default(''),
   dados: z.array(z.string()).default([]), ferramentas: z.array(z.string()).default([]), valor: z.string().default(''), maturidade: z.string().default('ideia'),
@@ -17,7 +19,6 @@ const MATURIDADE: Record<string, string> = { ideia: 'Ideia', prototipo: 'Protót
 const OPORTUNIDADE: Record<string, string> = { treinamento: 'Treinamento', projeto: 'Projeto', divulgar: 'Caso para divulgar' };
 const OPORTUNIDADE_TITULO: Record<string, string> = { treinamento: 'Treinamentos pedidos nos pitches', projeto: 'Projetos pedidos nos pitches', divulgar: 'Casos para divulgar' };
 type Item = z.infer<typeof ListaSchema>[number];
-const csvCel = (v: string | number) => `"${String(v).replace(/"/g, '""')}"`;
 const nomeCriterio: Record<string, string> = { dor: 'Dor do negócio', caso: 'Caso de uso com o Genie', resultado: 'Resultados alcançados', exemplo: 'Demonstração no Genie One', clareza: 'Clareza e próximo passo' };
 const faixa = (n: number) => (n >= 80 ? 'text-[var(--ok)]' : n >= 60 ? 'text-[var(--warn)]' : 'text-[var(--bad)]');
 
@@ -27,6 +28,7 @@ export function AdminPitch() {
   const [lista, setLista] = useState<Item[] | null>(null);
   const [erro, setErro] = useState<string | null>(null);
   const [msg, setMsg] = useState<{ ok: boolean; t: string } | null>(null);
+  const { ocupado, rodar } = useTrava();
   const [aberto, setAberto] = useState<Item | null>(null);
   const [motivo, setMotivo] = useState('');
   const carregar = useCallback(() => {
@@ -55,27 +57,27 @@ export function AdminPitch() {
   const comResumo = ranking.filter((p) => p.resumo);
   const contar = (tipo: string) => [...comResumo.filter((p) => p.resumo!.oportunidade.tipo === tipo).reduce((m, p) => { const k = p.resumo!.oportunidade.tema || p.resumo!.caso; m.set(k, (m.get(k) ?? 0) + 1); return m; }, new Map<string, number>())].sort((a, b) => b[1] - a[1]).slice(0, 6);
   const faltamResumo = ranking.length - comResumo.length;
-  const gerarResumos = async () => {
+  const gerarResumos = () => rodar(async () => {
     setMsg(null);
     const r = await post('/api/admin/pitch/resumos', {});
     setMsg(r.ok ? { ok: true, t: 'Resumos gerados para os pitches que faltavam.' } : { ok: false, t: r.error ?? 'Erro' });
     carregar();
-  };
+  });
   const treinos = lista.filter((p) => p.modo === 'treino').length;
   const tentativas = lista.filter((p) => p.modo === 'avaliacao').length;
   const testes = lista.filter((p) => p.modo === 'teste').length;
 
-  const anular = async () => {
+  const anular = () => rodar(async () => {
     if (!aberto) return;
     if (!window.confirm(`Anular o pitch de ${aberto.nome} (nota ${aberto.nota})? Ele sai do ranking e vale a próxima maior nota da pessoa.`)) return;
     const r = await post(`/api/admin/pitch/${aberto.id}/anular`, { motivo });
     setMsg(r.ok ? { ok: true, t: `Pitch de ${aberto.nome} anulado. Vale a próxima maior nota da pessoa.` } : { ok: false, t: r.error ?? 'Erro' });
     if (r.ok) { setAberto(null); setMotivo(''); carregar(); }
-  };
+  });
   const baixar = () => {
     const linhas = [['posicao', 'nome', 'email', 'area', 'nota', 'caso', 'data'], ...ranking.map((p, i) => [i + 1, p.nome, p.email, p.area, p.nota ?? '', p.caso, p.iniciadoEm.slice(0, 10)])];
     const a = document.createElement('a');
-    a.href = URL.createObjectURL(new Blob(['﻿' + linhas.map((l) => l.map(csvCel).join(';')).join('\n')], { type: 'text/csv' }));
+    a.href = URL.createObjectURL(new Blob(['﻿' + linhas.map((l) => l.map(celCsv).join(';')).join('\n')], { type: 'text/csv' }));
     a.download = 'ranking-pitch.csv'; a.click();
   };
 
@@ -88,7 +90,7 @@ export function AdminPitch() {
           {provisorio ? ` Ranking provisório até ${br(fecha)}, quando o top 10 fecha.` : ' Ranking final: o top 10 está fechado.'}
         </p>
         <div className="flex flex-wrap gap-2">
-          {faltamResumo > 0 && <Button size="sm" variant="outline" onClick={() => void gerarResumos()}>Gerar resumos que faltam ({faltamResumo})</Button>}
+          {faltamResumo > 0 && <Button size="sm" variant="outline" disabled={ocupado} onClick={() => void gerarResumos()}>Gerar resumos que faltam ({faltamResumo})</Button>}
           <Button size="sm" variant="outline" asChild><a href="/api/admin/pitch/resumos.csv"><Download className="size-4" />Resumo dos pitches (CSV)</a></Button>
           <Button size="sm" variant="outline" onClick={baixar} disabled={ranking.length === 0}><Download className="size-4" />Ranking (CSV)</Button>
         </div>
@@ -152,7 +154,7 @@ export function AdminPitch() {
                 {aberto.telas.length > 0 && <div><div className="eyebrow mb-1">Telas descritas</div><ol className="list-decimal pl-5 space-y-1 text-muted-foreground">{aberto.telas.map((t) => <li key={t}>{t}</li>)}</ol></div>}
                 <div className="flex flex-wrap items-center gap-2 border-t pt-3">
                   <Input value={motivo} onChange={(e) => setMotivo(e.target.value)} placeholder="Motivo da anulação (a pessoa vê)" className="flex-1 min-w-56" />
-                  <Button variant="outline" className="text-[var(--bad)]" disabled={motivo.trim().length < 3} onClick={() => void anular()}><Ban className="size-4" />Anular pitch</Button>
+                  <Button variant="outline" className="text-[var(--bad)]" disabled={motivo.trim().length < 3 || ocupado} onClick={() => void anular()}><Ban className="size-4" />Anular pitch</Button>
                 </div>
               </div>
             </>

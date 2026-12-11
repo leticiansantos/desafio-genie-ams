@@ -41,21 +41,26 @@ export function ConfiguracaoPage() {
   const [setor, setSetor] = useState(''); const [areas, setAreas] = useState<{ area: string; meta: number }[]>([]);
   const [verif, setVerif] = useState<z.infer<typeof VerificarSchema>['itens'] | null>(null);
   const [enviando, setEnviando] = useState(false);
+  // Once the person edits the areas (or they come saved), choosing another industry must not overwrite them.
+  const [areasEditadas, setAreasEditadas] = useState(false);
   const [prog, setProg] = useState<z.infer<typeof Progresso>>(null);
   const [falha, setFalha] = useState<string | null>(null);
 
   const carregar = useCallback(() => {
     getJson('/api/admin/setup', SetupSchema).then((x) => {
       setS(x); setErro(null); setProg(x.progresso);
-      if (x.dados) { setEmpresa(x.dados.empresa); setCurta(x.dados.empresaCurta); setSetor(x.dados.setor); setAreas(x.dados.areas); }
+      if (x.dados) { setEmpresa(x.dados.empresa); setCurta(x.dados.empresaCurta); setSetor(x.dados.setor); setAreas(x.dados.areas); setAreasEditadas(true); }
     }).catch((e: Error) => setErro(e.message));
   }, []);
   useEffect(carregar, [carregar]);
   // While the setup runs on the server, follow the progress every 2 s.
   useEffect(() => {
     if (!prog || prog.concluido || prog.erro) return;
+    let falhas = 0;
     const t = window.setInterval(() => {
-      getJson('/api/admin/setup/progresso', ProgressoResp).then((r) => { setProg(r.progresso); if (r.concluido) recarregar(); }).catch(() => undefined);
+      getJson('/api/admin/setup/progresso', ProgressoResp).then((r) => { falhas = 0; setProg(r.progresso); if (r.concluido) recarregar(); })
+        // Several failures in a row: stop the spinner and say so, instead of "configuring" forever.
+        .catch((e: Error) => { if (++falhas >= 5) setProg({ ...prog, erro: `sem resposta do servidor (${e.message})` }); });
     }, 2000);
     return () => window.clearInterval(t);
   }, [prog, recarregar]);
@@ -68,7 +73,7 @@ export function ConfiguracaoPage() {
     setSetor(id);
     const novo = s.setores.find((x) => x.id === id);
     // The suggested areas come with the industry; areas already edited are kept.
-    if (novo && (areas.length === 0 || !s.dados)) setAreas(novo.areas.filter((a) => a.area !== 'Outra'));
+    if (novo && !areasEditadas) setAreas(novo.areas.filter((a) => a.area !== 'Outra'));
   };
   const valido = [
     empresa.trim().length >= 2 && curta.trim().length >= 2,
@@ -141,12 +146,12 @@ export function ConfiguracaoPage() {
           <p className="text-sm text-muted-foreground">As áreas aparecem no cadastro e no placar por área. A meta é quantas pessoas de cada área você espera no programa.</p>
           {areas.map((a, i) => (
             <div key={i} className="flex items-center gap-2">
-              <Input aria-label="Área" value={a.area} onChange={(e) => setAreas(areas.map((x, j) => (j === i ? { ...x, area: e.target.value } : x)))} />
-              <Input aria-label="Meta" className="w-28 tnum" inputMode="numeric" value={String(a.meta)} onChange={(e) => setAreas(areas.map((x, j) => (j === i ? { ...x, meta: Number(e.target.value.replace(/\D/g, '') || 0) } : x)))} />
-              <Button variant="ghost" size="icon" aria-label="Remover área" onClick={() => setAreas(areas.filter((_, j) => j !== i))}><Trash2 className="size-4" /></Button>
+              <Input aria-label="Área" value={a.area} onChange={(e) => { setAreasEditadas(true); setAreas(areas.map((x, j) => (j === i ? { ...x, area: e.target.value } : x))); }} />
+              <Input aria-label="Meta" className="w-28 tnum" inputMode="numeric" value={String(a.meta)} onChange={(e) => { setAreasEditadas(true); setAreas(areas.map((x, j) => (j === i ? { ...x, meta: Number(e.target.value.replace(/\D/g, '') || 0) } : x))); }} />
+              <Button variant="ghost" size="icon" aria-label="Remover área" onClick={() => { setAreasEditadas(true); setAreas(areas.filter((_, j) => j !== i)); }}><Trash2 className="size-4" /></Button>
             </div>
           ))}
-          <Button variant="outline" size="sm" onClick={() => setAreas([...areas, { area: '', meta: 10 }])}><Plus className="size-4" />Incluir área</Button>
+          <Button variant="outline" size="sm" onClick={() => { setAreasEditadas(true); setAreas([...areas, { area: '', meta: 10 }]); }}><Plus className="size-4" />Incluir área</Button>
           <p className="text-xs text-muted-foreground">A opção “Outra” entra sozinha. Total esperado: {areas.reduce((t, a) => t + a.meta, 0)} pessoas.</p>
         </div>}
 
@@ -181,7 +186,7 @@ export function ConfiguracaoPage() {
             ))}</ul>}
             <div className="mt-3 rounded-lg bg-muted/60 p-3 text-xs leading-relaxed space-y-1">
               <p><b>Com o admin do workspace:</b> o grupo de participantes precisa de CAN USE no app, CAN RUN no Genie do programa e CAN USE no warehouse. O install.sh faz isso quando recebe o grupo.</p>
-              <p><b>Com o admin do metastore:</b> leitura de system.billing.usage, system.billing.list_prices, system.access.audit e system.query.history para o service principal do app (abas Uso do Genie e Perfis e custo).</p>
+              <p><b>Com o admin do metastore:</b> o app lê só as views sys_genie_audit, sys_query_metricas, sys_billing_uso e sys_billing_precos, no schema &lt;catálogo&gt;.&lt;schema&gt;_sistema, que o install.sh cria (abas Uso do Genie e Perfis e custo). Se a criação falhar, ele mostra o SQL para o admin.</p>
               <p><b>Genie One das áreas:</b> cada área precisa do seu Genie space com dados reais, compartilhado com as pessoas da área. É lá que o uso conta para a meta.</p>
             </div>
           </div>

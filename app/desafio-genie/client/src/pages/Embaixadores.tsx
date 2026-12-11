@@ -1,11 +1,11 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { z } from 'zod';
 import {
-  Button, Card, CardContent, Input, Skeleton, Table, TableBody, TableCell, TableHead, TableHeader, TableRow,
+  Alert, AlertDescription, Button, Card, CardContent, Input, Skeleton, Table, TableBody, TableCell, TableHead, TableHeader, TableRow,
   Tabs, TabsContent, TabsList, TabsTrigger,
 } from '@databricks/appkit-ui/react';
 import { Check, CircleDot, Download, Search } from 'lucide-react';
-import { fmtData, getJson } from '../api';
+import { ErroHttp, fmtData, getJson } from '../api';
 import { Kpi, LoadError, PageHeader, PersonMark } from '../components/ui';
 import { Moderacao } from '../components/Moderacao';
 import { Personalizacao } from '../components/Personalizacao';
@@ -26,7 +26,8 @@ import { AdminSalas } from '../components/AdminSalas';
 import { AdminLimite } from '../components/AdminLimite';
 
 const ABAS = ['hoje', 'participantes', 'uso', 'perfis', 'ganhos', 'salas', 'lembretes', 'moderacao', 'ideias', 'perguntas', 'pitch', 'videos', 'calendario', 'equipe', 'personalizacao'];
-const abaInicial = () => { const a = new URLSearchParams(window.location.search).get('aba') ?? ''; return ABAS.includes(a) ? a : 'hoje'; };
+// No ?aba= in the URL: '' (each journey opens on its own first tab: Participantes in "Seus dados", Hoje in the missions).
+const abaInicial = () => { const a = new URLSearchParams(window.location.search).get('aba') ?? ''; return ABAS.includes(a) ? a : ''; };
 
 const Part = z.array(z.object({
   email: z.string(), nome: z.string(), area: z.string(), registrado: z.boolean(), pontos: z.number(), perguntas: z.number(),
@@ -52,6 +53,8 @@ export function Embaixadores() {
   const [ideias, setIdeias] = useState<z.infer<typeof Ideias>>([]);
   const [perg, setPerg] = useState<z.infer<typeof Perg>>([]);
   const [erro, setErro] = useState<string | null>(null);
+  // Ideas or questions failed to load while the rest did: the tabs that do not need them keep working.
+  const [avisoParcial, setAvisoParcial] = useState<string | null>(null);
   const [busca, setBusca] = useState('');
   const [pendentes, setPendentes] = useState(0);
   const [aba, setAba] = useState(abaInicial);
@@ -59,9 +62,21 @@ export function Embaixadores() {
   useTourAuto('embaixador', Boolean(part) && Boolean(me?.embaixador));
   const contarPendentes = useCallback((n: number) => setPendentes(n), []);
   const load = useCallback(() => {
-    Promise.all([getJson('/api/admin/participantes', Part), getJson('/api/admin/ideias', Ideias), getJson('/api/admin/perguntas', Perg)])
-      .then(([a, b, c]) => { setPart(a); setIdeias(b); setPerg(c); setErro(null); })
-      .catch((e: Error) => setErro(e.message));
+    void Promise.allSettled([getJson('/api/admin/participantes', Part), getJson('/api/admin/ideias', Ideias), getJson('/api/admin/perguntas', Perg)])
+      .then(([a, b, c]) => {
+        // "Restricted" is only for a refusal (403); any other failure is a loading problem, not a permission one.
+        const recusado = [a, b, c].find((x) => x.status === 'rejected' && x.reason instanceof ErroHttp && x.reason.status === 403);
+        if (recusado || a.status === 'rejected') {
+          const motivo = ((recusado ?? a) as PromiseRejectedResult).reason as Error;
+          setErro(recusado ? `Área restrita aos embaixadores do programa (${motivo.message}).` : `Não foi possível carregar a área dos embaixadores agora (${motivo.message}).`);
+          return;
+        }
+        if (a.status === 'fulfilled') setPart(a.value);
+        if (b.status === 'fulfilled') setIdeias(b.value);
+        if (c.status === 'fulfilled') setPerg(c.value);
+        setAvisoParcial(b.status === 'rejected' || c.status === 'rejected' ? 'Não foi possível carregar as ideias ou as perguntas agora. As outras abas funcionam; tente de novo.' : null);
+        setErro(null);
+      });
   }, []);
   useEffect(load, [load]);
   const filtrados = useMemo(() => {
@@ -69,13 +84,13 @@ export function Embaixadores() {
     return (part ?? []).filter((p) => !q || semAcento(`${p.nome} ${p.email} ${p.area}`).includes(q));
   }, [part, busca]);
 
-  if (erro) return <LoadError what={`Área restrita aos embaixadores do programa (${erro}).`} onRetry={load} />;
+  if (erro) return <LoadError what={erro} onRetry={load} />;
   if (!part || !me) return <div className="space-y-4"><Skeleton className="h-10 w-64" /><Skeleton className="h-28 w-full" /><Skeleton className="h-96 w-full" /></div>;
 
   const reg = part.filter((p) => p.registrado);
   // "Seus dados" journey: the M1 to M7 tabs (today, reminders, moderation, ideas, calendar) do not apply.
   const jornada = me.jornada === 'dados';
-  const abaAtual = jornada && ['hoje', 'lembretes', 'moderacao', 'ideias'].includes(aba) ? 'jornada' : aba;
+  const abaAtual = !aba ? (jornada ? 'participantes' : 'hoje') : jornada && ['hoje', 'lembretes', 'moderacao', 'ideias'].includes(aba) ? 'jornada' : aba;
   const m5 = me.missoes.find((m) => m.codigo === 'M5');
   return (
     <div className="space-y-6">
@@ -89,14 +104,16 @@ export function Embaixadores() {
         <Kpi label="Ideias da M5" value={String(ideias.length)} note="candidatas ao Genie Pitch" />
       </div>}
 
+      {avisoParcial && <Alert variant="destructive"><AlertDescription className="flex flex-wrap items-center gap-2">{avisoParcial}<Button size="sm" variant="outline" onClick={load}>Tentar de novo</Button></AlertDescription></Alert>}
       <Tabs value={abaAtual} onValueChange={setAba}>
-        <div className="flex flex-wrap items-end gap-x-4 gap-y-2" data-tour="abas">
+        <div className="flex flex-wrap items-end gap-x-4 gap-y-2 print:hidden" data-tour="abas">
           <div className="flex flex-col gap-1">
             <span className="eyebrow px-1">Acompanhar</span>
             <TabsList className="h-auto flex-wrap justify-start [&>button]:flex-none">
+              {jornada && <TabsTrigger value="participantes">Participantes</TabsTrigger>}
               {jornada && <TabsTrigger value="jornada">Desafio Seus dados</TabsTrigger>}
               {!jornada && <TabsTrigger value="hoje" data-tour="aba-hoje">Hoje{(me.missoes.some((m) => m.aguardando) || pendentes > 0) && <span className="ml-1.5 size-2 rounded-full bg-[var(--warn)] inline-block" aria-label="há algo para fazer hoje" />}</TabsTrigger>}
-              <TabsTrigger value="participantes">Participantes</TabsTrigger>
+              {!jornada && <TabsTrigger value="participantes">Participantes</TabsTrigger>}
               <TabsTrigger value="uso" data-tour="aba-uso">Uso do Genie</TabsTrigger>
               <TabsTrigger value="perfis" data-tour="aba-perfis">Perfis e custo</TabsTrigger>
               <TabsTrigger value="ganhos">Ganhos</TabsTrigger>

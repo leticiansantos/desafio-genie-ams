@@ -193,6 +193,9 @@ export function ChatGeral({ sugestoes, pergunta, onRespondida }: { sugestoes: st
   const [texto, setTexto] = useState('');
   const [feitas, setFeitas] = useState<Set<string>>(new Set());
   const enviados = useRef(new Set<string>());
+  // The answer could not be registered for the program: shown with a retry instead of silently losing the step.
+  const [erroRegistro, setErroRegistro] = useState<string | null>(null);
+  const [tentarRegistro, setTentarRegistro] = useState(0);
   const ultima = useRef<string | null>(null);
   const [inicioChat, setInicioChat] = useState<number | null>(null);
   const segChat = useSegundos(inicioChat, chat.status === 'streaming');
@@ -225,9 +228,13 @@ export function ChatGeral({ sugestoes, pergunta, onRespondida }: { sugestoes: st
       if (m.role !== 'assistant' || m.status !== 'COMPLETED' || enviados.current.has(m.id) || !chat.conversationId) return;
       enviados.current.add(m.id);
       const q = [...chat.messages.slice(0, i)].reverse().find((x) => x.role === 'user')?.content ?? '';
-      void post('/api/jornada/pergunta-geral', { messageId: m.id, conversationId: chat.conversationId, pergunta: q || '(pergunta)', resposta: (m.content ?? '').slice(0, 20000) }).then(() => { onRespondida(); carregarHist(); });
+      void post('/api/jornada/pergunta-geral', { messageId: m.id, conversationId: chat.conversationId, pergunta: q || '(pergunta)', resposta: (m.content ?? '').slice(0, 20000) }).then((r) => {
+        if (!r.ok) { enviados.current.delete(m.id); setErroRegistro(r.error || t('jornada.erros.registro')); return; }
+        setErroRegistro(null); onRespondida(); carregarHist();
+      });
     });
-  }, [chat.messages, chat.conversationId, onRespondida]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [chat.messages, chat.conversationId, onRespondida, tentarRegistro]);
   const lista = modo === 'agente' && (me?.perguntasAgente.length ?? 0) > 0 ? me!.perguntasAgente : sugestoes;
   const vazio = modo === 'chat' ? chat.messages.length === 0 : agente.turnos.length === 0;
   const topo = (
@@ -264,6 +271,11 @@ export function ChatGeral({ sugestoes, pergunta, onRespondida }: { sugestoes: st
                     <span>{erroRede ? t('jornada.erros.redeGenie') : t('jornada.erros.genie')}</span>
                     {ultimaPerg && <Button size="sm" variant="outline" onClick={() => { setReenviada(ultimaPerg); enviar(ultimaPerg, 'chat'); }}>{t('jornada.erros.tentar')}</Button>}
                   </AlertDescription></Alert>)}
+        {erroRegistro && (
+          <Alert variant="destructive" className="mx-3 mb-2"><AlertDescription className="flex flex-wrap items-center gap-2">
+            <span>{erroRegistro}</span>
+            <Button size="sm" variant="outline" onClick={() => setTentarRegistro((n) => n + 1)}>{t('jornada.erros.tentar')}</Button>
+          </AlertDescription></Alert>)}
         <div className="flex items-end gap-2 border-t p-3">
           <Textarea value={texto} onChange={(e) => setTexto(e.target.value)} rows={1} className="min-h-10 max-h-32 resize-none" disabled={ocupado}
             placeholder={t(modo === 'chat' ? 'jornada.geral.placeholder' : 'jornada.agente.placeholder')}

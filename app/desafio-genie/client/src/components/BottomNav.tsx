@@ -16,13 +16,13 @@ export function BottomNav() {
   const { me } = useMe();
   const { pathname } = useLocation();
   const irPara = useNavigate();
-  const visiveis = nav(me?.jornada).filter((n) => (!n.soDados || Boolean(me?.chatDados)) && !n.restrito || me?.embaixador);
+  const visiveis = nav(me?.jornada).filter((n) => (!n.soDados || Boolean(me?.chatDados)) && (!n.restrito || me?.embaixador));
   const barra = visiveis.filter((n) => !n.noMais);
   const mais = visiveis.filter((n) => n.noMais);
   const maisAtivo = mais.some((n) => n.to === pathname);
   const pendente = me?.participante?.registrado ? proximoPasso(me).fase === 'passo' : false;
   return (
-    <nav className="lg:hidden fixed inset-x-0 bottom-0 z-20 border-t bg-card/95 backdrop-blur pb-[env(safe-area-inset-bottom)]" aria-label={t('geral.barra.navegacao')} data-tour="nav">
+    <nav className="print:hidden lg:hidden fixed inset-x-0 bottom-0 z-20 border-t bg-card/95 backdrop-blur pb-[env(safe-area-inset-bottom)]" aria-label={t('geral.barra.navegacao')} data-tour="nav">
       <div className="grid" style={{ gridTemplateColumns: `repeat(${barra.length + 1}, minmax(0, 1fr))` }}>
         {barra.map((n) => (
           <NavLink key={n.to} to={n.to + hojeParam()} end={n.to === '/'} className={({ isActive }) => tab(isActive || Boolean(n.tambem?.includes(pathname)))}>

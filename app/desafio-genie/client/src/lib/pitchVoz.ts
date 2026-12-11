@@ -62,6 +62,7 @@ export class Gravador {
   private segundos = 0;
   private ativo = false;
   private ordem = 0;
+  private fechado = false;
 
   private eventos: { onNivel?: (n: number) => void; onTrecho: (wav: Blob, segundos: number, ordem: number) => void; onPerdido?: () => void };
 
@@ -73,14 +74,22 @@ export class Gravador {
   async abrir(): Promise<void> {
     if (this.ctx) return;
     this.stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true, channelCount: 1 } });
-    this.stream.getAudioTracks().forEach((t) => t.addEventListener('ended', () => this.eventos.onPerdido?.()));
-    this.ctx = new AudioContext();
-    await this.ctx.resume();
-    this.source = this.ctx.createMediaStreamSource(this.stream);
-    this.node = this.ctx.createScriptProcessor(4096, 1, 1);
-    this.node.onaudioprocess = (e) => this.quadro(new Float32Array(e.inputBuffer.getChannelData(0)));
-    this.source.connect(this.node);
-    this.node.connect(this.ctx.destination);
+    // Closed while the permission prompt was open (the person left the page): do not keep the microphone.
+    if (this.fechado) { this.stream.getTracks().forEach((t) => t.stop()); this.stream = null; throw new Error('microfone fechado'); }
+    try {
+      this.stream.getAudioTracks().forEach((t) => t.addEventListener('ended', () => this.eventos.onPerdido?.()));
+      this.ctx = new AudioContext();
+      await this.ctx.resume();
+      this.source = this.ctx.createMediaStreamSource(this.stream);
+      this.node = this.ctx.createScriptProcessor(4096, 1, 1);
+      this.node.onaudioprocess = (e) => this.quadro(new Float32Array(e.inputBuffer.getChannelData(0)));
+      this.source.connect(this.node);
+      this.node.connect(this.ctx.destination);
+    } catch (e) {
+      // The microphone is already open: without this the browser keeps showing it as in use.
+      this.fechar();
+      throw e;
+    }
   }
 
   iniciar(): void { this.frames = []; this.segundos = 0; this.ordem = 0; this.ativo = true; }
@@ -93,6 +102,7 @@ export class Gravador {
   }
 
   fechar(): void {
+    this.fechado = true;
     this.ativo = false;
     this.node?.disconnect(); this.source?.disconnect();
     this.stream?.getTracks().forEach((t) => t.stop());

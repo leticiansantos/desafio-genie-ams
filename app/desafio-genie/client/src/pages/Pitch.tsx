@@ -25,10 +25,12 @@ function Resultado({ p, cfg, melhor, aviso, onDeNovo, onVoltar }: { p: Pitch; cf
   const [verTexto, setVerTexto] = useState(false);
   const a = p.avaliacao;
   if (p.status === 'sem_fala' || !a) {
+    // Only "no speech" says the microphone is the problem; a voided attempt or one without a score has its own text.
+    const semFala = p.status === 'sem_fala';
     return (
       <Card className="shadow-none"><CardContent className="p-6 space-y-3">
-        <div className="font-display text-xl">{t('pitch.resultado.semFala')}</div>
-        <p className="text-sm text-muted-foreground">{t('pitch.resultado.semFalaTexto')}</p>
+        <div className="font-display text-xl">{semFala ? t('pitch.resultado.semFala') : p.status === 'anulado' ? t('pitch.tentativaAnulada') : t('pitch.resultado.indisponivel')}</div>
+        <p className="text-sm text-muted-foreground">{semFala ? t('pitch.resultado.semFalaTexto') : p.status === 'anulado' ? t('pitch.resultado.anuladoTexto') : t('pitch.resultado.indisponivelTexto')}</p>
         <div className="flex gap-2"><Button variant="outline" onClick={onVoltar}><ArrowLeft className="size-4" />{t('pitch.resultado.voltar')}</Button><Button onClick={onDeNovo}><RotateCcw className="size-4" />{t('pitch.resultado.tentarDeNovo')}</Button></div>
       </CardContent></Card>
     );
@@ -113,7 +115,16 @@ export function PitchPage() {
   const [legenda, setLegenda] = useState<string[]>([]);
   const [verLegenda, setVerLegenda] = useState(true);
   const [telaOn, setTelaOn] = useState(false);
+  // Step 1 is an instruction (nothing can check another tab): it turns green once the person opens Genie One here or shares the screen.
+  const [abriuGenie, setAbriuGenie] = useState(false);
+  const passo1Ok = abriuGenie || telaOn;
   const [erro, setErro] = useState<string | null>(null);
+  // Pieces of audio that did not reach the server: shown with the result too, where the error alert does not exist.
+  // Between the click on Iniciar and the phase change (permission prompt, POST) the button must not fire twice.
+  const [iniciando, setIniciando] = useState(false);
+  const iniciandoRef = useRef(false);
+  const desmontado = useRef(false);
+  const [avisoTrechos, setAvisoTrechos] = useState<string | null>(null);
   const [resultado, setResultado] = useState<Pitch | null>(null);
   const [historico, setHistorico] = useState<Pitch[]>([]);
   const [melhor, setMelhor] = useState<number | null>(null);
@@ -128,10 +139,11 @@ export function PitchPage() {
   // "Seus dados" journey: the pitch is for people signed up; the theme comes from the sign-up.
   const [insc, setInsc] = useState<{ carregado: boolean; i: Inscricao | null; area: string | null }>({ carregado: false, i: null, area: null });
   const [editarInsc, setEditarInsc] = useState(false);
+  const [erroInsc, setErroInsc] = useState(false);
   const carregarInsc = useCallback(() => {
     getJson('/api/jornada' + hojeParam(), z.object({ inscricao: z.object({ tema: z.string(), casoId: z.string().nullable(), fonte: z.string(), problema: z.string(), camiseta: z.string(), unidade: z.string() }).nullable(),
       area: z.object({ nome: z.string() }).nullable() }))
-      .then((x) => setInsc({ carregado: true, i: x.inscricao, area: x.area?.nome ?? null })).catch(() => setInsc({ carregado: true, i: null, area: null }));
+      .then((x) => { setErroInsc(false); setInsc({ carregado: true, i: x.inscricao, area: x.area?.nome ?? null }); }).catch(() => setErroInsc(true)); // a failed load is not "not signed up"
   }, []);
   useEffect(() => { if (me?.jornada === 'dados') carregarInsc(); }, [me?.jornada, carregarInsc]);
   const semInscricao = me?.jornada === 'dados' && insc.carregado && !insc.i;
@@ -165,10 +177,15 @@ export function PitchPage() {
   }, [carregarHistorico, idioma]); // rubric, panel lines and example come in the page language
 
   // Leaving the page mid-pitch closes the microphone and the screen share.
-  useEffect(() => () => {
-    window.clearInterval(timer.current); grav.current?.fechar(); tela.current?.fechar(); speaker.current?.stop();
-    if (id.current && faseRef.current !== 'resultado' && faseRef.current !== 'preparar') navigator.sendBeacon(`/api/pitch/${id.current}/cancelar`);
-  }, []);
+  useEffect(() => { desmontado.current = false; return () => { // reset on mount: StrictMode runs the cleanup once in development
+    // The phase is reset before the speaker stops: stop() reports "not speaking" at once and would start the clock again.
+    desmontado.current = true;
+    const emAndamento = id.current && faseRef.current !== 'resultado' && faseRef.current !== 'preparar';
+    faseRef.current = 'preparar';
+    speaker.current?.stop();
+    window.clearInterval(timer.current); grav.current?.fechar(); tela.current?.fechar();
+    if (emAndamento) navigator.sendBeacon(`/api/pitch/${id.current}/cancelar`);
+  }; }, []);
 
   const enviarTela = useCallback(() => {
     const img = tela.current?.quadro();
@@ -201,7 +218,7 @@ export function PitchPage() {
     grav.current?.fechar(); tela.current?.fechar(); setTelaOn(false);
     setFase('avaliando');
     await avaliarAgora();
-    if (falhas) setErro(t('pitch.erroTrechos', { n: falhas }));
+    if (falhas) setAvisoTrechos(t('pitch.erroTrechos', { n: falhas }));
   }, [enviarTela, avaliarAgora, t, temBanca, cfg]);
 
   useEffect(() => { encerrar.current = () => { void finalizar(false); }; }, [finalizar]);
@@ -228,8 +245,13 @@ export function PitchPage() {
   }, [cfg, enviarTela, finalizar]);
 
   const iniciar = async () => {
-    if (!cfg) return;
-    setErro(null); setLegenda([]); setResultado(null); envios.current = [];
+    if (!cfg || iniciandoRef.current) return;
+    iniciandoRef.current = true; setIniciando(true);
+    try { await iniciarPitch(cfg); } finally { iniciandoRef.current = false; setIniciando(false); }
+  };
+
+  const iniciarPitch = async (cfg: PitchConfig) => {
+    setErro(null); setAvisoTrechos(null); setLegenda([]); setResultado(null); envios.current = [];
     const g = new Gravador({
       onNivel: setNivel,
       onPerdido: () => { setErro(t('pitch.erroMicParou')); encerrar.current(); },
@@ -246,13 +268,16 @@ export function PitchPage() {
         envios.current.push(envio);
       },
     });
-    try { await g.abrir(); } catch { setErro(t('pitch.erroMic')); return; }
-    grav.current = g;
+    grav.current = g; // set before the permission prompt, so leaving the page meanwhile can still close it
+    try { await g.abrir(); } catch { grav.current = null; setErro(t('pitch.erroMic')); return; }
     let res: Response;
     try { res = await fetch('/api/pitch' + hojeParam(), { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Idioma': idiomaAtual() }, body: JSON.stringify({ modo }) }); }
     catch { g.fechar(); grav.current = null; setErro(t('pitch.erroIniciar')); return; }
     const j = (await res.json().catch(() => ({}))) as { id?: string; error?: string };
     if (!res.ok || !j.id) { g.fechar(); grav.current = null; setErro(j.error ?? t('pitch.erroIniciar')); return; }
+    if (desmontado.current) { // left the page while the POST was on its way: the attempt would stay open on the server
+      g.fechar(); grav.current = null; void post(`/api/pitch/${j.id}/cancelar`, {}); return;
+    }
     id.current = j.id;
     bancaFalou.current = false;
     const sp = new Speaker((s) => {
@@ -286,15 +311,18 @@ export function PitchPage() {
     return () => window.clearTimeout(espera);
   }, [fase, comecarFala]);
 
-  const voltar = () => { setFase('preparar'); setResultado(null); setRestante(cfg?.duracaoMax ?? 300); faseRef.current = 'preparar'; };
+  const voltar = () => { setFase('preparar'); setResultado(null); setAvisoTrechos(null); setRestante(cfg?.duracaoMax ?? 300); faseRef.current = 'preparar'; };
 
   /** Leave the room mid-pitch: nothing is evaluated and the attempt does not count. */
   const cancelar = () => {
     if (!window.confirm(t('pitch.sairConfirmar'))) return;
+    // Before the speaker stops: stop() reports "not speaking" at once and would start the clock again.
+    faseRef.current = 'preparar';
+    speaker.current?.stop();
     window.clearInterval(timer.current);
-    speaker.current?.stop(); grav.current?.fechar(); pararTela();
+    grav.current?.fechar(); pararTela();
     if (id.current) void post(`/api/pitch/${id.current}/cancelar`, {});
-    id.current = null; faseRef.current = 'preparar';
+    id.current = null;
     setFase('preparar'); setRestante(cfg?.duracaoMax ?? 300); setLegenda([]);
   };
 
@@ -315,7 +343,9 @@ export function PitchPage() {
   if (!cfg) return <div className="space-y-4"><Skeleton className="h-10 w-72" /><div className="grid gap-4 lg:grid-cols-2"><Skeleton className="h-96" /><Skeleton className="h-96" /></div></div>;
 
   const emCurso = fase === 'abertura' || fase === 'falando' || fase === 'enviando' || fase === 'avaliando';
-  const bloqueado = !(modo === 'treino' ? (cfg.treinoAberto ?? cfg.aberto) : cfg.aberto) || !cfg.temFala || semInscricao;
+  // Before the evaluation window opens (server date, honours ?hoje= in tests): the banner explains that practice has no score.
+  const antesDaAvaliacao = !cfg.aberto && cfg.hoje < cfg.janela.abre;
+  const bloqueado = !(modo === 'treino' ? (cfg.treinoAberto ?? cfg.aberto) : cfg.aberto) || !cfg.temFala || semInscricao || erroInsc;
   const alerta = fase === 'falando' ? (restante <= 30 ? 'vermelho' : restante <= 60 ? 'amarelo' : null) : null;
   const progresso = ((cfg.duracaoMax - restante) / cfg.duracaoMax) * 100;
 
@@ -335,11 +365,28 @@ export function PitchPage() {
         <Alert className="border-[var(--brand)]/40"><AlertDescription className="space-y-1">
           <div className="font-medium text-foreground">{t(me?.jornada === 'dados' ? 'jornada.pitchRegra.titulo' : 'dados.casos.pitch.titulo')}</div>
           <div>{me?.jornada === 'dados' ? t('jornada.pitchRegra.texto') : t('dados.casos.pitch.texto')}</div>
-          {me?.jornada === 'dados' && !cfg?.aberto && <div className="text-xs">{t('jornada.pitchRegra.janela', { abre: fmtData(cfg?.janela.abre ?? ''), fecha: fmtData(cfg?.janela.fecha ?? '') })}</div>}
+          {me?.jornada === 'dados' && !cfg?.aberto && !antesDaAvaliacao && <div className="text-xs">{t('jornada.pitchRegra.janela', { abre: fmtData(cfg?.janela.abre ?? ''), fecha: fmtData(cfg?.janela.fecha ?? '') })}</div>}
         </AlertDescription></Alert>
       )}
 
-      {me?.jornada === 'dados' && insc.carregado && !emCurso && (semInscricao || editarInsc ? (
+      {me?.jornada === 'dados' && erroInsc && !emCurso && (
+        <Alert variant="destructive"><AlertDescription className="flex flex-wrap items-center gap-2">{t('jornada.pitchInsc.erroCarregar')}
+          <Button size="sm" variant="outline" onClick={carregarInsc}>{t('jornada.erros.tentar')}</Button></AlertDescription></Alert>
+      )}
+      {me?.jornada === 'dados' && antesDaAvaliacao && !emCurso && (
+        <div role="status" className="rounded-xl border border-[var(--warn)] bg-[var(--warn-bg)] px-5 py-4">
+          <p className="font-semibold text-foreground">{t('jornada.pitchAviso.titulo', { abre: fmtData(cfg.janela.abre) })}</p>
+          <p className="mt-1 text-sm text-muted-foreground">{t('jornada.pitchAviso.texto', { abre: fmtData(cfg.janela.abre), fecha: fmtData(cfg.janela.fecha) })}</p>
+        </div>
+      )}
+
+      {me?.jornada === 'dados' && !me.participante?.registrado && !emCurso && (
+        <Alert className="border-[var(--warn)] bg-[var(--warn-bg)]"><AlertDescription className="flex flex-wrap items-center gap-2">
+          <span className="font-medium text-foreground">{t('jornada.pitchInsc.semCadastro')}</span>
+          <Button size="sm" asChild><Link to={'/' + hojeParam()}>{t('jornada.pitchInsc.irCadastro')}</Link></Button>
+        </AlertDescription></Alert>
+      )}
+      {me?.jornada === 'dados' && Boolean(me.participante?.registrado) && insc.carregado && !emCurso && (semInscricao || editarInsc ? (
         <Card className="py-0 gap-0 border-[var(--brand)]"><CardContent className="px-5 py-4 space-y-1">
           <div className="font-medium">{t('jornada.pitchInsc.titulo')}</div>
           <p className="text-sm text-muted-foreground">{t('jornada.pitchInsc.texto')}</p>
@@ -349,7 +396,10 @@ export function PitchPage() {
         <p className="text-sm"><b>{t('jornada.pitchInsc.tema', { tema: insc.i.tema })}</b> <span className="text-muted-foreground">· {insc.i.problema}</span> <button type="button" className="text-xs underline text-muted-foreground" onClick={() => setEditarInsc(true)}>{t('jornada.pitchInsc.editar')}</button></p>
       ))}
       {fase === 'resultado' && resultado ? (
-        <Resultado p={resultado} cfg={cfg} melhor={melhor} aviso={banca?.aviso ?? null} onVoltar={voltar} onDeNovo={voltar} />
+        <>
+          {avisoTrechos && <Alert variant="destructive"><AlertDescription>{avisoTrechos}</AlertDescription></Alert>}
+          <Resultado p={resultado} cfg={cfg} melhor={melhor} aviso={banca?.aviso ?? null} onVoltar={voltar} onDeNovo={voltar} />
+        </>
       ) : (
         <div className="grid gap-4 lg:grid-cols-[0.95fr_1.05fr]">
           {semTela && (
@@ -374,9 +424,9 @@ export function PitchPage() {
             <div data-tour="pitch-modo">
               <div className="eyebrow mb-1.5">{t('pitch.modo')}</div>
               <div className="grid grid-cols-2 gap-2">
-                {([['treino', t('pitch.treino'), t('pitch.treinoDesc')], ['avaliacao', t('pitch.avaliacao'), t('pitch.avaliacaoDesc')]] as const).map(([k, rotulo, d]) => (
-                  <button key={k} type="button" disabled={emCurso} onClick={() => setModo(k)} aria-pressed={modo === k}
-                    className={`rounded-lg border p-3 text-left text-sm transition-colors ${modo === k ? 'border-[var(--brand)] bg-[var(--brand-soft)]' : 'bg-card hover:bg-muted'}`}>
+                {([['treino', t('pitch.treino'), t('pitch.treinoDesc')], ['avaliacao', t('pitch.avaliacao'), cfg.aberto ? t('pitch.avaliacaoDesc') : t('pitch.avaliacaoAbre', { abre: fmtData(cfg.janela.abre) })]] as const).map(([k, rotulo, d]) => (
+                  <button key={k} type="button" disabled={emCurso || (k === 'avaliacao' && !cfg.aberto)} onClick={() => setModo(k)} aria-pressed={modo === k}
+                    className={`rounded-lg border p-3 text-left text-sm transition-colors disabled:cursor-not-allowed disabled:opacity-60 ${modo === k ? 'border-[var(--brand)] bg-[var(--brand-soft)]' : 'bg-card hover:bg-muted'}`}>
                     <span className="block font-medium">{rotulo}</span><span className="block text-xs text-muted-foreground">{d}</span>
                   </button>
                 ))}
@@ -443,7 +493,7 @@ export function PitchPage() {
               {fase === 'falando' ? (
                 <Button className="min-w-44 bg-[var(--bad)] hover:bg-[var(--bad)]/90" onClick={() => { if (window.confirm(t('pitch.confirmarEncerrar'))) void finalizar(false); }}><Square className="size-4 fill-current" />{t('pitch.encerrarPitch')}</Button>
               ) : (
-                <Button data-tour="pitch-iniciar" className="min-w-44" disabled={bloqueado || semTela || !entendo || !telaOn || emCurso} onClick={() => void iniciar()} title={!telaOn ? t('pitch.telaParaIniciar') : undefined}>{emCurso ? <Spinner /> : <Mic className="size-4" />}{modo === 'treino' ? t('pitch.iniciarTreino') : t('pitch.iniciarAvaliacao')}</Button>
+                <Button data-tour="pitch-iniciar" className="min-w-44" disabled={bloqueado || semTela || !entendo || !telaOn || emCurso || iniciando} onClick={() => void iniciar()} title={!telaOn ? t('pitch.telaParaIniciar') : undefined}>{emCurso ? <Spinner /> : <Mic className="size-4" />}{modo === 'treino' ? t('pitch.iniciarTreino') : t('pitch.iniciarAvaliacao')}</Button>
               )}
             </div>
             {fase === 'preparar' && !bloqueado && !semTela && (!entendo || !telaOn) && (
@@ -469,9 +519,9 @@ export function PitchPage() {
               <Card data-tour="pitch-preparar" className="shadow-none py-0 gap-0"><CardContent className="p-4 space-y-3 text-sm">
                 <div className="eyebrow eyebrow-brand">{t('pitch.antesDeIniciar')}</div>
                 <ol className="space-y-2.5">
-                  <li className="flex flex-wrap items-center gap-2"><span className="inline-flex size-5 items-center justify-center rounded-full bg-[var(--brand-soft)] text-[11px] font-semibold text-[var(--brand)]">1</span>
+                  <li className="flex flex-wrap items-center gap-2"><span className={`inline-flex size-5 items-center justify-center rounded-full text-[11px] font-semibold ${passo1Ok ? 'bg-[var(--ok)] text-white' : 'bg-[var(--brand-soft)] text-[var(--brand)]'}`}>{passo1Ok ? '✓' : '1'}</span>
                     <span className="flex-1 min-w-48">{t('pitch.passo1')}</span>
-                    {me?.genieOneUrl && <Button size="sm" variant="outline" asChild><a href={me.genieOneUrl} target="_blank" rel="noreferrer"><ExternalLink className="size-4" />{t('pitch.abrirGenieOne')}</a></Button>}</li>
+                    {me?.genieOneUrl && <Button size="sm" variant="outline" asChild><a href={me.genieOneUrl} target="_blank" rel="noreferrer" onClick={() => setAbriuGenie(true)}><ExternalLink className="size-4" />{t('pitch.abrirGenieOne')}</a></Button>}</li>
                   <li className="flex flex-wrap items-center gap-2"><span className={`inline-flex size-5 items-center justify-center rounded-full text-[11px] font-semibold ${telaOn ? 'bg-[var(--ok)] text-white' : 'bg-[var(--brand-soft)] text-[var(--brand)]'}`}>{telaOn ? '✓' : '2'}</span>
                     <span className="flex-1 min-w-48">{t('pitch.passo2a')}<b>{t('pitch.obrigatorio')}</b>{t('pitch.passo2b')}</span>
                     <Button size="sm" variant={telaOn ? 'secondary' : 'default'} onClick={() => void (telaOn ? Promise.resolve(pararTela()) : compartilhar())}><MonitorUp className="size-4" />{telaOn ? t('pitch.telaCompartilhada') : t('pitch.compartilharTelaBtn')}</Button></li>

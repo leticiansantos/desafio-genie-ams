@@ -70,8 +70,7 @@ export function AdminUsoGenie() {
   if (falha) return (
     <Alert variant={falha.erro === 'falha' ? 'destructive' : 'default'}><AlertDescription className="space-y-2">
       {falha.erro === 'permissao' ? <>
-        <p><b>O app ainda não pode ler as tabelas de sistema.</b> Peça ao admin do metastore para rodar, com o service principal do app:</p>
-        <pre className="rounded-md bg-muted p-2 text-xs whitespace-pre-wrap">{'GRANT USE CATALOG ON CATALOG system TO `<service principal do app>`;\nGRANT USE SCHEMA ON SCHEMA system.billing TO `<service principal do app>`;\nGRANT USE SCHEMA ON SCHEMA system.access TO `<service principal do app>`;\nGRANT SELECT ON TABLE system.billing.usage TO `<service principal do app>`;\nGRANT SELECT ON TABLE system.access.audit TO `<service principal do app>`;'}</pre>
+        <p><b>O app ainda não pode ler as views de uso.</b> O app lê só as views <code>sys_genie_audit</code>, <code>sys_query_metricas</code>, <code>sys_billing_uso</code> e <code>sys_billing_precos</code>, no schema <code>&lt;catálogo&gt;.&lt;schema&gt;_sistema</code>. Rode o install.sh de novo; se ele deixar uma pendência, o SQL exato para o admin do metastore está no fim da instalação (arquivo grants_sistema.sql).</p>
         <p className="text-xs text-muted-foreground">{falha.mensagem}</p></>
         : falha.erro === 'nao_configurado' ? <p>Esta instalação não tem warehouse para o app. Rode o install.sh de novo.</p>
           : <p>Erro ao consultar as tabelas de sistema: {falha.mensagem}</p>}

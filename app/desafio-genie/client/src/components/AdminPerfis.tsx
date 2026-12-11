@@ -87,7 +87,7 @@ export function AdminPerfis() {
         <Kpi label="Custo médio por pessoa" value={semCusto ? '–' : usd(medio)} note="no mês" />
       </div>
       {semCusto && <Alert><AlertDescription>{d.custoErro === 'permissao'
-        ? <>O custo precisa de leitura em <code>system.query.history</code> e <code>system.billing.list_prices</code>. Peça ao admin do metastore o GRANT de SELECT para o service principal do app (o install.sh tenta fazer isso).</>
+        ? <>O custo precisa de leitura nas views <code>sys_query_metricas</code> e <code>sys_billing_precos</code>, no schema <code>&lt;catálogo&gt;.&lt;schema&gt;_sistema</code>. Rode o install.sh de novo; se ele deixar uma pendência, o admin do metastore executa o SQL que ele mostra no fim.</>
         : 'Não foi possível calcular o custo agora. Os perfis abaixo continuam valendo.'}</AlertDescription></Alert>}
 
       <div className="grid gap-3 md:grid-cols-3">

@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import { z } from 'zod';
 import { Alert, AlertDescription, Badge, Button, Card, CardContent, Input, Skeleton, Textarea } from '@databricks/appkit-ui/react';
 import { CheckCircle2, Download, Lightbulb, MessageSquareText, PencilLine, Plus } from 'lucide-react';
+import { useTrava } from '../lib/trava';
 import { getJson, post } from '../api';
 import { localeAtual, useIdioma } from '../i18n';
 
@@ -89,10 +90,12 @@ export function CadastroCaso({ base, onFeito, onCancelar }: { base: Caso | null;
   const [titulo, setTitulo] = useState(base?.titulo ?? ''); const [area, setArea] = useState(base?.area ?? '');
   const [problema, setProblema] = useState(base?.problema ?? ''); const [proposta, setProposta] = useState(base?.proposta ?? '');
   const [erro, setErro] = useState<string | null>(null);
-  const enviar = async () => {
+  const { ocupado, rodar } = useTrava();
+  const enviar = () => rodar(async () => {
+    setErro(null);
     const r = await post('/api/dados/caso', { titulo, area, problema, proposta, ...(base ? { base: base.id } : {}) });
     if (r.ok) onFeito(); else setErro(r.error ?? t('dados.casos.cadastro.erro'));
-  };
+  });
   return (
     <Card className="py-0 gap-0"><CardContent className="px-4 py-4 space-y-3 text-sm">
       <div className="font-medium">{base ? t('dados.casos.cadastro.ajustar') : t('dados.casos.cadastro.titulo')}</div>
@@ -103,7 +106,7 @@ export function CadastroCaso({ base, onFeito, onCancelar }: { base: Caso | null;
       <Textarea rows={3} value={problema} onChange={(e) => setProblema(e.target.value)} placeholder={t('dados.casos.cadastro.problema')} />
       <Textarea rows={2} value={proposta} onChange={(e) => setProposta(e.target.value)} placeholder={t('dados.casos.cadastro.proposta')} />
       {erro && <Alert variant="destructive"><AlertDescription>{erro}</AlertDescription></Alert>}
-      <div className="flex gap-2"><Button onClick={() => void enviar()}>{t('dados.casos.cadastro.salvar')}</Button><Button variant="ghost" onClick={onCancelar}>{t('dados.casos.cadastro.cancelar')}</Button></div>
+      <div className="flex gap-2"><Button disabled={ocupado} onClick={() => void enviar()}>{t('dados.casos.cadastro.salvar')}</Button><Button variant="ghost" onClick={onCancelar}>{t('dados.casos.cadastro.cancelar')}</Button></div>
     </CardContent></Card>
   );
 }
