@@ -13,3 +13,5 @@ __pycache__/
 ams/ams-geral/fontes/*.pdf
 ams/ams-geral/fontes/*.html
 .claude/settings.local.json
+.team/
+CLAUDE.local.md
