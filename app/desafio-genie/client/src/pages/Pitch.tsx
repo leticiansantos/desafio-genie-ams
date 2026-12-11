@@ -260,8 +260,8 @@ export function PitchPage() {
         envios.current.push(envio);
       },
     });
-    try { await g.abrir(); } catch { setErro(t('pitch.erroMic')); return; }
-    grav.current = g;
+    grav.current = g; // set before the permission prompt, so leaving the page meanwhile can still close it
+    try { await g.abrir(); } catch { grav.current = null; setErro(t('pitch.erroMic')); return; }
     let res: Response;
     try { res = await fetch('/api/pitch' + hojeParam(), { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Idioma': idiomaAtual() }, body: JSON.stringify({ modo }) }); }
     catch { g.fechar(); grav.current = null; setErro(t('pitch.erroIniciar')); return; }
