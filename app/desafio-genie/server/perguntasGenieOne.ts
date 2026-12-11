@@ -19,7 +19,7 @@ export function perguntasGenieOne(meses: string[]): Promise<PerguntasPorMes | nu
   const chave = ms.join(',');
   const c = cache.get(chave);
   if (c && Date.now() - c.em < 600_000) return c.v;
-  const v = (async (): Promise<PerguntasPorMes | null> => {
+  const v: Promise<PerguntasPorMes | null> = (async () => {
     try {
       const audit = await sysAudit();
       // event_date is UTC: one day before the first month covers its first hours in Brasília time.
@@ -37,7 +37,7 @@ export function perguntasGenieOne(meses: string[]): Promise<PerguntasPorMes | nu
       return mapa;
     } catch (e) {
       console.warn('[uso] perguntas ao Genie One pelas tabelas de sistema:', (e as Error).message.slice(0, 200));
-      if (cache.get(chave)?.v === v) cache.delete(chave);
+      cache.delete(chave);
       return null;
     }
   })();

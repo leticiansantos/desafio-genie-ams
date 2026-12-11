@@ -3,6 +3,7 @@ import type { Application, Request, Response } from 'express';
 
 process.env.GENIE_GERAL_SPACE_ID = 'agente-1';
 process.env.DATABRICKS_HOST = 'https://example.cloud.databricks.com';
+delete process.env.DATABRICKS_TOKEN; // tokenDe falls back to it outside production
 const { rotasAgente } = await import('./agente');
 
 type Handler = (req: Request, res: Response) => void;
@@ -33,5 +34,16 @@ describe('/api/agente/perguntar', () => {
     rotas.get('/api/agente/perguntar')!(req, res);
     await r.enviada;
     expect(r.statusCode).toBe(503);
+  });
+});
+
+describe('/api/agente/cancelar', () => {
+  it('answers 401 without the person token', async () => {
+    const rotas = montar(() => Promise.resolve(true));
+    const { r, res } = resposta();
+    const req = { body: { conversationId: 'c1', responseId: 'r1' }, header: () => undefined } as unknown as Request;
+    rotas.get('/api/agente/cancelar')!(req, res);
+    await r.enviada;
+    expect(r.statusCode).toBe(401);
   });
 });
