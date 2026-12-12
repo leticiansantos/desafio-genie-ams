@@ -63,6 +63,8 @@ function useAgenteGenie(onRespondida: () => void) {
   return { turnos, ocupado, perguntar, cancelar, nova };
 }
 
+// Genie message statuses shown as live steps (the terminal ones end the turn and are not listed).
+const STATUS_GENIE = ['SUBMITTED', 'FETCHING_METADATA', 'FILTERING_CONTEXT', 'ASKING_AI', 'PENDING_WAREHOUSE', 'EXECUTING_QUERY'];
 type MensagemChat = ReturnType<typeof useGenieChat>['messages'][number];
 /**
  * Chat mode in our own layout (the AppKit list shows "You", "AI", "Asking AI..." and "SQL Query" in English only): the question,
@@ -72,6 +74,16 @@ function ChatTurnos({ mensagens, trabalhando, segundos, evitar, onSugestao }: { 
   const { t } = useIdioma();
   const ultimaUser = [...mensagens].reverse().find((m) => m.role === 'user');
   const respondeu = ultimaUser ? mensagens.indexOf(ultimaUser) < mensagens.length - 1 && Boolean(mensagens[mensagens.length - 1].content) : false;
+  // Live progress: every Genie status of the current question as it arrives (filtering context, asking AI, running the query...).
+  const [etapas, setEtapas] = useState<{ id: string; lista: string[] }>({ id: '', lista: [] });
+  const emCurso = mensagens.length && mensagens[mensagens.length - 1].role === 'assistant' ? mensagens[mensagens.length - 1].status : '';
+  const chave = ultimaUser?.id ?? '';
+  // Each status once, in the order it first appeared (Genie may go back to "asking AI" after filtering the context).
+  if (trabalhando && (etapas.id !== chave || (STATUS_GENIE.includes(emCurso) && !etapas.lista.includes(emCurso)))) {
+    const base = etapas.id === chave ? etapas.lista : [];
+    setEtapas({ id: chave, lista: STATUS_GENIE.includes(emCurso) && !base.includes(emCurso) ? [...base, emCurso] : base });
+  }
+  const atual = STATUS_GENIE.includes(emCurso) ? emCurso : etapas.lista[etapas.lista.length - 1] ?? 'enviando';
   return (
     <div className="space-y-5 p-4">
       {mensagens.filter((m, i) => !(m.role === 'user' && mensagens.slice(i + 1).find((y) => y.role === 'user')?.content === m.content && !(mensagens[i + 1]?.content))).map((m) => m.role === 'user' ? (
@@ -94,9 +106,18 @@ function ChatTurnos({ mensagens, trabalhando, segundos, evitar, onSugestao }: { 
           evitar={[...evitar, ...mensagens.filter((m) => m.role === 'user').map((m) => m.content)]} onPerguntar={onSugestao} />;
       })()}
       {trabalhando && !respondeu && (
-        <div className="flex items-center gap-2 text-xs text-muted-foreground">
-          <span className="size-2 animate-pulse rounded-full bg-[var(--brand)]" /><span className="font-medium text-foreground">{t('jornada.agente.respondendo')}</span><span className="tnum">· {fmtSeg(segundos)} s</span>
-          {segundos > 30 && <span>· {t('jornada.agente.demora30')}</span>}
+        <div className="space-y-1.5 text-xs text-muted-foreground" aria-live="polite">
+          <div className="flex items-center gap-2">
+            <span className="size-2 animate-pulse rounded-full bg-[var(--brand)]" /><span className="font-medium text-foreground">{t('jornada.agente.respondendo')}</span><span className="tnum">· {fmtSeg(segundos)} s</span>
+            {segundos > 30 && <span>· {t('jornada.agente.demora30')}</span>}
+          </div>
+          <ul className="space-y-0.5 pl-4">
+            {(etapas.id === chave && etapas.lista.length ? [...etapas.lista.filter((x) => x !== atual), atual] : ['enviando']).map((s) => (
+              <li key={s} className={`flex items-center gap-1.5 ${s === atual ? 'text-foreground' : ''}`}>
+                {s === atual ? <span className="size-1.5 animate-pulse rounded-full bg-[var(--brand)]" /> : <span className="text-[var(--ok)]">✓</span>}{t(`jornada.agente.status.${s}`)}
+              </li>
+            ))}
+          </ul>
         </div>
       )}
     </div>

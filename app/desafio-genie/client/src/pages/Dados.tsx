@@ -107,7 +107,14 @@ function TurnoView({ turno, area, aviso = true }: { turno: Turno; area?: AreaCha
           <div className="flex items-center gap-2"><span className="size-2 animate-pulse rounded-full bg-[var(--brand)]" />{t('dados.chat.trabalhando')}<span className="tnum text-xs text-muted-foreground">· {fmtSeg(seg)} s</span></div>
           {seg > 30 && seg <= 120 && <p className="text-xs text-muted-foreground">{t('jornada.agente.demora30')}</p>}
           {seg > 120 && <p className="text-xs text-[var(--warn)]">{t('jornada.agente.demorando')}</p>}
-          {(d?.passos.length ?? 0) > 0 && <><ul className="list-disc pl-5 text-xs text-muted-foreground space-y-0.5">{passosLegiveis(d!.passos).map((p) => <li key={p}>{p}</li>)}</ul><p className="pl-5 text-[11px] text-muted-foreground/80">{t('dados.chat.passosOrigem')}</p></>}
+          {(() => {
+            // Live steps from Genie One as they arrive: the latest pulses, the earlier ones are checked.
+            const l = (d?.passos.length ?? 0) > 0 ? passosLegiveis(d!.passos, 6) : [t('jornada.agente.status.enviando')];
+            return <ul className="space-y-0.5 pl-4 text-xs text-muted-foreground" aria-live="polite">{l.map((p, i) => (
+              <li key={p} className={`flex items-start gap-1.5 ${i === l.length - 1 ? 'text-foreground' : ''}`}>{i === l.length - 1 ? <span className="mt-1.5 size-1.5 shrink-0 animate-pulse rounded-full bg-[var(--brand)]" /> : <span className="text-[var(--ok)]">✓</span>}<span>{p}</span></li>
+            ))}</ul>;
+          })()}
+          {(d?.passos.length ?? 0) > 0 && <><p className="pl-5 text-[11px] text-muted-foreground/80">{t('dados.chat.passosOrigem')}</p></>}
         </CardContent></Card>
       )}
       {turno.estado === 'erro' && <Alert variant={turno.limite ? 'default' : 'destructive'}><AlertDescription>{turno.limite ? turno.erro : turno.erro === erroRede() ? turno.erro : /403|acesso|permiss/i.test(turno.erro ?? '') ? t('jornada.erros.semAcesso') : t('jornada.erros.genie')}</AlertDescription></Alert>}
