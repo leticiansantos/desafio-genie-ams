@@ -30,6 +30,23 @@ As datas mudam sem publicar o app de novo: Embaixadores → Calendário.
 | `docs/` | Documentação da ArcelorMittal Sistemas (abaixo) |
 | `.claude/agents/` | Dois revisores automáticos: UX (`revisor-ux`) e engenharia (`auditor-databricks-app`) |
 | `tasks/` | Status da ArcelorMittal Sistemas, auditoria da versão base e relato do conector |
+| `databricks.yml`, `Instalar.py`, `Whisper.py` | Kit de instalação pelo workspace (job "Desafio Genie AMS · instalar" e o Whisper), sem nada na máquina de quem instala |
+| `install/ams-cliente.env` | Valores padrão da instalação pelo workspace (catálogo, grupo, Whisper `ams-stt`, modelos) |
+| `scripts/instalador_ams.py` | Funções puras do instalador do notebook (SQL de acessos, views do sistema, app.yaml, alerta) |
+
+## Instalar pelo workspace (sem máquina local)
+
+Use este caminho quando a instalação deve sair de dentro do workspace da ArcelorMittal Sistemas.
+
+1. **Workspace → Create → Git folder** com a URL deste repositório.
+2. Abra o `databricks.yml`, clique em **Deploy** e rode o job **Desafio Genie AMS · instalar** em *Bundle resources* (▶). Campos vazios usam `install/ams-cliente.env`; o que você preencher no job tem prioridade.
+3. O notebook `Instalar.py` roda no serverless: cria o schema e o "ArcelorMittal em números", o agente Genie, o Lakebase, o app (com o client compilado, que vai no repositório), as permissões e o alerta de prazos. Se o endpoint `ams-stt` não existir, roda o notebook `Whisper.py`, que registra o Whisper em CPU.
+4. No fim, o notebook mostra a URL do app e a lista **Pendências**: o que pede outro admin (GRANTs que o instalador não pode dar, views das tabelas de sistema, EXECUTE no Unity Gateway), com o comando exato.
+5. Para atualizar, rode o job de novo: a instalação é idempotente e não apaga os dados das pessoas.
+
+Sem Git (rede bloqueia o GitHub): gere o zip com `scripts/empacotar-kit.sh <pasta> <versao>` e faça Workspace → Import; depois abra o `Instalar` e rode **Run all**.
+
+Os valores padrão são os de `install/ams-cliente.env`. A instalação pelo CLI (`install.sh`) continua igual e está descrita em [INSTALL.md](INSTALL.md).
 
 ## Documentação
 
@@ -58,6 +75,8 @@ Logos: o logo do programa aparece no cabeçalho e o da unidade (`MARCA_LOGO_UNID
 ```bash
 scripts/empacotar-ams.sh 1.0        # gera dist/desafio-genie-ams-1.0.zip
 ```
+
+Para a instalação pelo workspace (Import do zip, notebook `Instalar`), o kit sai com `scripts/empacotar-kit.sh <pasta> <versao>`, com as mesmas checagens.
 
 O script recusa o pacote se houver token, e-mail interno ou nome de outro cliente. Os PDFs de `ams/ams-geral/fontes/` não entram no zip.
 
