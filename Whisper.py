@@ -58,7 +58,12 @@ PASTA_MODELO = arg("PASTA_MODELO", ENV.get("STT_PASTA_MODELO", "")).rstrip("/")
 ARQUIVOS_MODELO = ("config.json", "model.bin", "tokenizer.json", "vocabulary.txt")
 
 def api(metodo, caminho, corpo=None, query=None):
-    return w.api_client.do(metodo, caminho, body=corpo, query=query) or {}
+    # The SDK retries temporary errors (429, 503, network) for up to 5 minutes and then raises a bare TimeoutError: show the real cause.
+    try:
+        return w.api_client.do(metodo, caminho, body=corpo, query=query) or {}
+    except TimeoutError as e:
+        causa = e.__cause__ or e.__context__
+        raise RuntimeError(f"{metodo} {caminho}: a API respondeu com erro temporário por 5 minutos. Último erro: {type(causa).__name__ if causa else ''}: {causa}") from e
 
 def existe(caminho):
     try:
@@ -116,6 +121,13 @@ if ep:
         api("PUT", f"/api/2.0/serving-endpoints/{ENDPOINT}/config", {"served_entities": [entidade]})
     print(f"Endpoint {ENDPOINT}: {'já estava assim' if igual else 'atualizado'} ({MODELO_UC} v{VERSAO}, {WORKLOAD}, {'sempre ligado' if SEMPRE_LIGADO else 'escala a zero'}).")
 else:
-    api("POST", "/api/2.0/serving-endpoints", {"name": ENDPOINT, "config": {"served_entities": [entidade]}})
+    try:
+        api("POST", "/api/2.0/serving-endpoints", {"name": ENDPOINT, "config": {"served_entities": [entidade]}})
+    except Exception as e:
+        # A slow create may have gone through on the server side: if the endpoint is there, go on.
+        if not existe(f"/api/2.0/serving-endpoints/{ENDPOINT}"):
+            raise RuntimeError(f"Não consegui criar o endpoint {ENDPOINT}. {e}. Confira em Serving se o workspace permite criar endpoints "
+                               "(Model Serving habilitado, cota de endpoints, política de rede do serverless) e rode este notebook de novo.") from e
+        print(f"O pedido de criação demorou, mas o endpoint {ENDPOINT} existe.")
     print(f"Endpoint {ENDPOINT} criado ({MODELO_UC} v{VERSAO}, CPU {WORKLOAD}). Fica pronto em 10 a 30 minutos, em segundo plano.")
 dbutils.notebook.exit(json.dumps({"endpoint": ENDPOINT, "modelo": MODELO_UC, "versao": VERSAO}))

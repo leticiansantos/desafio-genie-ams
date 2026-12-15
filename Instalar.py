@@ -56,7 +56,12 @@ def cfg(nome, padrao=""):
     return v or ENV.get(nome, "").strip() or padrao
 
 def api(metodo, caminho, corpo=None, query=None):
-    return w.api_client.do(metodo, caminho, body=corpo, query=query) or {}
+    # The SDK retries temporary errors (429, 503, network) for up to 5 minutes and then raises a bare TimeoutError: show the real cause.
+    try:
+        return w.api_client.do(metodo, caminho, body=corpo, query=query) or {}
+    except TimeoutError as e:
+        causa = e.__cause__ or e.__context__
+        raise RuntimeError(f"{metodo} {caminho}: a API respondeu com erro temporário por 5 minutos. Último erro: {type(causa).__name__ if causa else ''}: {causa}") from e
 
 def existe(caminho, query=None):
     try:
