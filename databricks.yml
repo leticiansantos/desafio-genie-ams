@@ -41,6 +41,9 @@ variables:
   genie_geral_space_id:
     description: Agente ArcelorMittal em números já existente (vazio = a instalação cria)
     default: ""
+  stt_pasta_modelo:
+    description: Pasta do modelo Whisper num Volume, para workspaces sem internet (ex. /Volumes/ams_desafio_genie/desafio_genie/modelos/faster-whisper-medium; vazio = baixa do Hugging Face)
+    default: ""
 
 resources:
   jobs:
@@ -58,6 +61,7 @@ resources:
         - { name: GENIE_ONE_WORKSPACE_ID, default: "${var.genie_one_workspace_id}" }
         - { name: DESTINO_ALERTA, default: "${var.destino_alerta}" }
         - { name: GENIE_GERAL_SPACE_ID, default: "${var.genie_geral_space_id}" }
+        - { name: STT_PASTA_MODELO, default: "${var.stt_pasta_modelo}" }
       tasks:
         - task_key: instalar
           timeout_seconds: 7200

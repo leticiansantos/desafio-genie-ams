@@ -29,6 +29,7 @@ CAMPOS = [
     ("GENIE_ONE_WORKSPACE_ID", "ID numérico do workspace (vazio = este workspace)"),
     ("DESTINO_ALERTA", "Alerta de prazos: dest:<id> do Teams (opcional)"),
     ("GENIE_GERAL_SPACE_ID", "Agente ArcelorMittal em números (vazio = cria)"),
+    ("STT_PASTA_MODELO", "Pasta do modelo Whisper num Volume, sem internet (vazio = baixa do Hugging Face)"),
 ]
 for nome, rotulo in CAMPOS:
     dbutils.widgets.text(nome, "", rotulo)
@@ -226,11 +227,12 @@ if STT_GATEWAY:
 elif MODELOS["stt"] and not endpoint(MODELOS["stt"]):
     if STT_TIPO == "whisper":
         try:
-            r = json.loads(dbutils.notebook.run("./Whisper", 3600, {"CATALOG": CATALOG, "SCHEMA": SCHEMA, "ENDPOINT": MODELOS["stt"], "PASTA_MODELO": ENV.get("STT_PASTA_MODELO", "")}))
+            r = json.loads(dbutils.notebook.run("./Whisper", 3600, {"CATALOG": CATALOG, "SCHEMA": SCHEMA, "ENDPOINT": MODELOS["stt"], "PASTA_MODELO": cfg("STT_PASTA_MODELO")}))
             print(f"Endpoint {r['endpoint']} criado ({r['modelo']} v{r['versao']}); fica pronto em 10 a 30 minutos, em segundo plano.")
         except Exception as e:
             print(f"Aviso: não foi possível criar o endpoint {MODELOS['stt']}: {str(e)[:400]}")
-            PENDENTE.append(f"Quem instala: rodar o notebook Whisper (CATALOG={CATALOG}, SCHEMA={SCHEMA}) e depois este de novo; até lá o Genie Pitch fica sem transcrição.")
+            PENDENTE.append(f"Quem instala: rodar o notebook Whisper (CATALOG={CATALOG}, SCHEMA={SCHEMA}) e depois este de novo; até lá o Genie Pitch fica sem transcrição. "
+                            "Sem internet para o Hugging Face: suba o modelo num Volume e preencha STT_PASTA_MODELO no job (docs/whisper-sem-internet.md).")
             MODELOS["stt"] = ""
     else:
         PENDENTE.append(f"Quem instala: o endpoint de transcrição {MODELOS['stt']} não existe neste workspace; crie-o ou troque MODEL_STT em install/ams-cliente.env.")

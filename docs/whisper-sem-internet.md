@@ -29,9 +29,10 @@ Modelo menor: troque `medium` por `small` (o `model.bin` tem cerca de 480 MB). T
 
 ## 2. Criar o Volume
 
-No SQL Editor do workspace, com acesso de escrita no schema do programa:
+No SQL Editor do workspace, com acesso de escrita no catálogo (o schema é o mesmo que a instalação usa; criar antes não atrapalha):
 
 ```sql
+CREATE SCHEMA IF NOT EXISTS ams_desafio_genie.desafio_genie COMMENT 'Desafio Genie: tabelas do programa';
 CREATE VOLUME IF NOT EXISTS ams_desafio_genie.desafio_genie.modelos COMMENT 'Desafio Genie: modelo de transcrição do Genie Pitch';
 ```
 
@@ -47,14 +48,11 @@ databricks fs cp -r ./faster-whisper-medium dbfs:/Volumes/ams_desafio_genie/desa
 
 Confira que a pasta tem os 4 arquivos com os tamanhos da tabela.
 
-## 4. Registrar e servir o Whisper
+## 4. Rodar a instalação
 
-Escolha um dos caminhos:
+No Git folder, abra o `databricks.yml` e clique em **Deploy**. No job **Desafio Genie AMS · instalar**, preencha o campo **`STT_PASTA_MODELO`** com a pasta do Volume, por exemplo `/Volumes/ams_desafio_genie/desafio_genie/modelos/faster-whisper-medium`, junto com os outros campos, e rode o job.
 
-- **Notebook `Whisper`**: abra o notebook do Git folder, preencha `CATALOG` (`ams_desafio_genie`), `SCHEMA` (`desafio_genie`) e `PASTA_MODELO` (`/Volumes/ams_desafio_genie/desafio_genie/modelos/faster-whisper-medium`) e clique em **Run all**. Depois rode o job **Desafio Genie AMS · instalar**: como o endpoint já existe, ele só conecta o app a ele.
-- **Pelo job**: no Git folder, edite `install/ams-cliente.env` e preencha `STT_PASTA_MODELO=/Volumes/ams_desafio_genie/desafio_genie/modelos/faster-whisper-medium`. O job chama o notebook `Whisper` com essa pasta quando o endpoint `ams-stt` ainda não existe.
-
-O endpoint `ams-stt` fica pronto em 10 a 30 minutos, em segundo plano (Serving → `ams-stt`).
+A instalação registra o Whisper a partir dessa pasta (sem Hugging Face) e cria o endpoint `ams-stt`, que fica pronto em 10 a 30 minutos, em segundo plano (Serving → `ams-stt`). Se faltar algum dos 4 arquivos, a pendência no fim diz qual.
 
 ## Se o PyPI também estiver bloqueado
 
