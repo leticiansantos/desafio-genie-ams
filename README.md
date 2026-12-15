@@ -36,6 +36,8 @@ As datas mudam sem publicar o app de novo: Embaixadores → Calendário.
 
 ## Instalar pelo workspace (sem máquina local)
 
+Antes, para saber se o workspace alcança o Hugging Face, o PyPI e o GitHub, rode o job **Desafio Genie AMS · teste de rede** (notebook `TesteRede`, não instala nada).
+
 Use este caminho quando a instalação deve sair de dentro do workspace da ArcelorMittal Sistemas.
 
 1. **Workspace → Create → Git folder** com a URL deste repositório.

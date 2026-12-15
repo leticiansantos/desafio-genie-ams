@@ -63,6 +63,14 @@ resources:
           timeout_seconds: 7200
           notebook_task:
             notebook_path: ./Instalar.py
+    # Network check only (Hugging Face, PyPI, GitHub, workspace APIs): installs nothing; run it before the install.
+    teste_rede:
+      name: "Desafio Genie AMS · teste de rede"
+      tasks:
+        - task_key: teste_rede
+          timeout_seconds: 900
+          notebook_task:
+            notebook_path: ./TesteRede.py
 
 targets:
   cliente:
