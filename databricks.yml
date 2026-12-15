@@ -41,6 +41,9 @@ variables:
   genie_geral_space_id:
     description: Agente ArcelorMittal em números já existente (vazio = a instalação cria)
     default: ""
+  budget_policy_id:
+    description: Política de custo do serverless (budget policy) para o app e o endpoint do Whisper, se o workspace exigir (vazio = a padrão do usuário)
+    default: ""
   stt_pasta_modelo:
     description: Pasta do modelo Whisper num Volume, para workspaces sem internet (ex. /Volumes/ams_desafio_genie/desafio_genie/modelos/faster-whisper-medium; vazio = baixa do Hugging Face)
     default: ""
@@ -62,6 +65,7 @@ resources:
         - { name: DESTINO_ALERTA, default: "${var.destino_alerta}" }
         - { name: GENIE_GERAL_SPACE_ID, default: "${var.genie_geral_space_id}" }
         - { name: STT_PASTA_MODELO, default: "${var.stt_pasta_modelo}" }
+        - { name: BUDGET_POLICY_ID, default: "${var.budget_policy_id}" }
       tasks:
         - task_key: instalar
           timeout_seconds: 7200

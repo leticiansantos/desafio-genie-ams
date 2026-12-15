@@ -29,7 +29,8 @@ for nome, padrao, rotulo in (("CATALOG", "", "Catálogo (o mesmo da instalação
                              ("WORKLOAD", "Small", "Tamanho do endpoint: Small, Medium ou Large"),
                              ("SEMPRE_LIGADO", "não", "Sempre ligado (semana do pitch): sim ou não"),
                              ("VERSAO", "", "Versão já registrada (vazio: a mais recente; registra se não houver)"),
-                             ("PASTA_MODELO", "", "Pasta do modelo num Volume, sem internet (ex.: /Volumes/cat/schema/modelos/faster-whisper-medium)")):
+                             ("PASTA_MODELO", "", "Pasta do modelo num Volume, sem internet (ex.: /Volumes/cat/schema/modelos/faster-whisper-medium)"),
+                             ("BUDGET_POLICY_ID", "", "Política de custo do serverless (vazio = a padrão)")):
     dbutils.widgets.text(nome, padrao, rotulo)
 
 # COMMAND ----------
@@ -55,6 +56,8 @@ MODELO_UC = f"{CATALOG}.{SCHEMA}.missoes_stt"
 REPO = {"small": "Systran/faster-whisper-small", "medium": "Systran/faster-whisper-medium"}[TAMANHO]
 # Workspaces without outbound to Hugging Face: the model files are uploaded once to a Volume and read from there.
 PASTA_MODELO = arg("PASTA_MODELO", ENV.get("STT_PASTA_MODELO", "")).rstrip("/")
+# Workspaces that require a serverless budget policy: the endpoint is created (or moved) under this one.
+BUDGET_POLICY_ID = arg("BUDGET_POLICY_ID")
 ARQUIVOS_MODELO = ("config.json", "model.bin", "tokenizer.json", "vocabulary.txt")
 
 def api(metodo, caminho, corpo=None, query=None):
@@ -119,10 +122,14 @@ if ep:
     igual = bool(atual) and all(atual[0].get(k) == v for k, v in entidade.items())
     if not igual:
         api("PUT", f"/api/2.0/serving-endpoints/{ENDPOINT}/config", {"served_entities": [entidade]})
+    if BUDGET_POLICY_ID and ep.get("budget_policy_id") not in (None, "", BUDGET_POLICY_ID):
+        # The policy is set when the endpoint is created; the API does not change it on an existing one.
+        print(f"Aviso: o endpoint {ENDPOINT} já existe com outra política de custo ({ep.get('budget_policy_id')}). Para trocar, apague o endpoint e rode de novo.")
     print(f"Endpoint {ENDPOINT}: {'já estava assim' if igual else 'atualizado'} ({MODELO_UC} v{VERSAO}, {WORKLOAD}, {'sempre ligado' if SEMPRE_LIGADO else 'escala a zero'}).")
 else:
     try:
-        api("POST", "/api/2.0/serving-endpoints", {"name": ENDPOINT, "config": {"served_entities": [entidade]}})
+        api("POST", "/api/2.0/serving-endpoints", {"name": ENDPOINT, "config": {"served_entities": [entidade]},
+                                                    **({"budget_policy_id": BUDGET_POLICY_ID} if BUDGET_POLICY_ID else {})})
     except Exception as e:
         # A slow create may have gone through on the server side: if the endpoint is there, go on.
         if not existe(f"/api/2.0/serving-endpoints/{ENDPOINT}"):

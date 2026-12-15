@@ -30,6 +30,7 @@ CAMPOS = [
     ("DESTINO_ALERTA", "Alerta de prazos: dest:<id> do Teams (opcional)"),
     ("GENIE_GERAL_SPACE_ID", "Agente ArcelorMittal em números (vazio = cria)"),
     ("STT_PASTA_MODELO", "Pasta do modelo Whisper num Volume, sem internet (vazio = baixa do Hugging Face)"),
+    ("BUDGET_POLICY_ID", "Política de custo do serverless para o app e o endpoint do Whisper (vazio = a padrão)"),
 ]
 for nome, rotulo in CAMPOS:
     dbutils.widgets.text(nome, "", rotulo)
@@ -232,7 +233,7 @@ if STT_GATEWAY:
 elif MODELOS["stt"] and not endpoint(MODELOS["stt"]):
     if STT_TIPO == "whisper":
         try:
-            r = json.loads(dbutils.notebook.run("./Whisper", 3600, {"CATALOG": CATALOG, "SCHEMA": SCHEMA, "ENDPOINT": MODELOS["stt"], "PASTA_MODELO": cfg("STT_PASTA_MODELO")}))
+            r = json.loads(dbutils.notebook.run("./Whisper", 3600, {"CATALOG": CATALOG, "SCHEMA": SCHEMA, "ENDPOINT": MODELOS["stt"], "PASTA_MODELO": cfg("STT_PASTA_MODELO"), "BUDGET_POLICY_ID": cfg("BUDGET_POLICY_ID")}))
             print(f"Endpoint {r['endpoint']} criado ({r['modelo']} v{r['versao']}); fica pronto em 10 a 30 minutos, em segundo plano.")
         except Exception as e:
             print(f"Aviso: não foi possível criar o endpoint {MODELOS['stt']}: {str(e)[:400]}")
@@ -321,6 +322,9 @@ c = {"space": SPACE_ID, "host": HOST, "warehouse_id": WAREHOUSE_ID, "uc_schema":
 ESCOPOS = ia.escopos_app(CHAT, JORNADA, bool(STT_GATEWAY))
 corpo = {"name": APP_NAME, "description": "Desafio Genie ArcelorMittal Sistemas: jornada Seus dados e Genie Pitch",
          "resources": ia.preparar_app(STAGE, c), "user_api_scopes": ESCOPOS}
+# Workspaces that require a serverless budget policy: the app is created (and kept) under the one given in the job.
+if cfg("BUDGET_POLICY_ID"):
+    corpo["budget_policy_id"] = cfg("BUDGET_POLICY_ID")
 if app:
     api("PATCH", f"/api/2.0/apps/{APP_NAME}", corpo)
 else:
