@@ -87,7 +87,8 @@ export function AppHeader() {
                 {me.jornada !== 'dados' && <DropdownMenuItem asChild><Link to={'/minhas-perguntas' + hojeParam()}><MessageCircleQuestion className="size-4" />{t('geral.menu.minhasPerguntas')}</Link></DropdownMenuItem>}
                 <DropdownMenuItem asChild><a href={`/api/calendario.ics?lang=${idiomaAtual()}`}><CalendarPlus className="size-4" />{t(me.jornada === 'dados' ? 'jornada.menu.calendario' : 'geral.menu.calendario')}</a></DropdownMenuItem>
                 {me.jornada === 'dados'
-                  ? <DropdownMenuItem asChild><Link to={'/sobre' + hojeParam()}><PlayCircle className="size-4" />{t('jornada.menu.comoFunciona')}</Link></DropdownMenuItem>
+                  // Navigates on select (not a Link inside the item) and goes to the top: it also works when the person is already on About.
+                  ? <DropdownMenuItem onSelect={() => { void navigate('/sobre' + hojeParam()); window.scrollTo({ top: 0, behavior: 'smooth' }); }}><PlayCircle className="size-4" />{t('jornada.menu.comoFunciona')}</DropdownMenuItem>
                   : <DropdownMenuItem onSelect={abrirTour}><PlayCircle className="size-4" />{t('geral.menu.comoFunciona')}</DropdownMenuItem>}
                 {me.jornada !== 'dados' && tourPagina && <DropdownMenuItem onSelect={() => abrirTourTela(tourPagina)}><MousePointerClick className="size-4" />{t('geral.menu.mostrarTela')}</DropdownMenuItem>}
                 {me.participante && <DropdownMenuItem className="text-[var(--bad)]" onSelect={() => {
