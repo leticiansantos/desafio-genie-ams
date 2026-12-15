@@ -28,7 +28,8 @@ for nome, padrao, rotulo in (("CATALOG", "", "Catálogo (o mesmo da instalação
                              ("ENDPOINT", "ams-stt", "Endpoint de transcrição"), ("TAMANHO", "medium", "Modelo: small ou medium"),
                              ("WORKLOAD", "Small", "Tamanho do endpoint: Small, Medium ou Large"),
                              ("SEMPRE_LIGADO", "não", "Sempre ligado (semana do pitch): sim ou não"),
-                             ("VERSAO", "", "Versão já registrada (vazio: a mais recente; registra se não houver)")):
+                             ("VERSAO", "", "Versão já registrada (vazio: a mais recente; registra se não houver)"),
+                             ("PASTA_MODELO", "", "Pasta do modelo num Volume, sem internet (ex.: /Volumes/cat/schema/modelos/faster-whisper-medium)")):
     dbutils.widgets.text(nome, padrao, rotulo)
 
 # COMMAND ----------
@@ -52,6 +53,9 @@ assert TAMANHO in ("small", "medium") and WORKLOAD in ("Small", "Medium", "Large
 SEMPRE_LIGADO = arg("SEMPRE_LIGADO", "não").lower() in ("sim", "s", "yes", "true", "1")
 MODELO_UC = f"{CATALOG}.{SCHEMA}.missoes_stt"
 REPO = {"small": "Systran/faster-whisper-small", "medium": "Systran/faster-whisper-medium"}[TAMANHO]
+# Workspaces without outbound to Hugging Face: the model files are uploaded once to a Volume and read from there.
+PASTA_MODELO = arg("PASTA_MODELO", ENV.get("STT_PASTA_MODELO", "")).rstrip("/")
+ARQUIVOS_MODELO = ("config.json", "model.bin", "tokenizer.json", "vocabulary.txt")
 
 def api(metodo, caminho, corpo=None, query=None):
     return w.api_client.do(metodo, caminho, body=corpo, query=query) or {}
@@ -75,8 +79,16 @@ if not VERSAO:
     from mlflow.models import ModelSignature
     from mlflow.types import ColSpec, Schema
 
-    print(f"Baixando {REPO} do Hugging Face…")
-    pasta = snapshot_download(REPO, local_dir=f"/tmp/ams-stt-model/{TAMANHO}")
+    if PASTA_MODELO:
+        faltam = [a for a in ARQUIVOS_MODELO if not os.path.exists(f"{PASTA_MODELO}/{a}")]
+        assert not faltam, f"Faltam em {PASTA_MODELO}: {', '.join(faltam)} (veja docs/whisper-sem-internet.md)."
+        import shutil
+        pasta = f"/tmp/ams-stt-model/{TAMANHO}"
+        shutil.copytree(PASTA_MODELO, pasta, dirs_exist_ok=True)
+        print(f"Modelo lido de {PASTA_MODELO} (sem Hugging Face).")
+    else:
+        print(f"Baixando {REPO} do Hugging Face…")
+        pasta = snapshot_download(REPO, local_dir=f"/tmp/ams-stt-model/{TAMANHO}")
     mlflow.set_tracking_uri("databricks")
     mlflow.set_registry_uri("databricks-uc")
     mlflow.set_experiment(f"/Users/{w.current_user.me().user_name}/ams-stt")

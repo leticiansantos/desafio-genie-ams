@@ -226,7 +226,7 @@ if STT_GATEWAY:
 elif MODELOS["stt"] and not endpoint(MODELOS["stt"]):
     if STT_TIPO == "whisper":
         try:
-            r = json.loads(dbutils.notebook.run("./Whisper", 3600, {"CATALOG": CATALOG, "SCHEMA": SCHEMA, "ENDPOINT": MODELOS["stt"]}))
+            r = json.loads(dbutils.notebook.run("./Whisper", 3600, {"CATALOG": CATALOG, "SCHEMA": SCHEMA, "ENDPOINT": MODELOS["stt"], "PASTA_MODELO": ENV.get("STT_PASTA_MODELO", "")}))
             print(f"Endpoint {r['endpoint']} criado ({r['modelo']} v{r['versao']}); fica pronto em 10 a 30 minutos, em segundo plano.")
         except Exception as e:
             print(f"Aviso: não foi possível criar o endpoint {MODELOS['stt']}: {str(e)[:400]}")
