@@ -1,0 +1,208 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Desafio Genie · teste da transcrição (Whisper)</title>
+<style>
+  :root { --cor: #FF3700; --tinta: #1b3139; --cinza: #5a6f77; --borda: #d9dee0; --fundo: #f7f8f9; --ok: #0a7a4b; --erro: #c62828; }
+  * { box-sizing: border-box; }
+  body { margin: 0; font-family: -apple-system, "Segoe UI", "Helvetica Neue", Arial, sans-serif; color: var(--tinta); background: var(--fundo); font-size: 15px; line-height: 1.45; }
+  header { background: #fff; border-bottom: 3px solid var(--cor); padding: 14px 20px; position: sticky; top: 0; z-index: 2; }
+  header h1 { margin: 0 0 8px; font-size: 18px; }
+  header label { font-size: 12px; color: var(--cinza); display: block; margin-bottom: 4px; }
+  header .linha { display: flex; gap: 8px; flex-wrap: wrap; }
+  main { max-width: 900px; margin: 0 auto; padding: 18px 20px 60px; }
+  section { background: #fff; border: 1px solid var(--borda); border-radius: 10px; padding: 16px 18px; margin-bottom: 14px; }
+  h2 { margin: 0 0 10px; font-size: 15px; }
+  h2 .n { display: inline-flex; width: 22px; height: 22px; border-radius: 50%; background: var(--cor); color: #fff; font-size: 12px; align-items: center; justify-content: center; margin-right: 6px; }
+  input[type=text], input[type=password], select, textarea { font: inherit; border: 1px solid var(--borda); border-radius: 6px; padding: 8px 10px; background: #fff; color: var(--tinta); }
+  input[type=text] { flex: 1; min-width: 320px; }
+  textarea { width: 100%; min-height: 110px; font-family: Menlo, Consolas, monospace; font-size: 12px; }
+  button { font: inherit; border: 1px solid var(--borda); background: #fff; border-radius: 6px; padding: 8px 14px; cursor: pointer; }
+  button.prim { background: var(--cor); border-color: var(--cor); color: #fff; font-weight: 600; }
+  button:disabled { opacity: .5; cursor: not-allowed; }
+  .muted { color: var(--cinza); font-size: 13px; }
+  .ok { color: var(--ok); font-weight: 600; }
+  .erro { color: var(--erro); font-weight: 600; }
+  pre { background: #11181c; color: #e6edf3; padding: 10px 12px; border-radius: 6px; overflow-x: auto; font-size: 12px; white-space: pre-wrap; word-break: break-all; }
+  .abas button { border-radius: 6px 6px 0 0; border-bottom: none; }
+  .abas button.ativa { background: var(--tinta); color: #fff; border-color: var(--tinta); }
+  .resultado { font-size: 17px; padding: 12px 14px; border-left: 4px solid var(--ok); background: #effaf4; border-radius: 4px; white-space: pre-wrap; }
+  .grade { display: flex; gap: 10px; flex-wrap: wrap; align-items: center; }
+  .rec { display: inline-block; width: 10px; height: 10px; border-radius: 50%; background: var(--erro); margin-right: 6px; animation: pisca 1s infinite; }
+  @keyframes pisca { 50% { opacity: .2; } }
+  audio { width: 100%; margin-top: 8px; }
+</style>
+</head>
+<body>
+<header>
+  <h1>Desafio Genie · teste da transcrição do Genie Pitch</h1>
+  <label for="url">Link do endpoint de transcrição (a página do endpoint em Serving, a URL de invocations, ou o endereço do workspace seguido do nome do endpoint)</label>
+  <div class="linha">
+    <input type="text" id="url" placeholder="https://adb-XXXX.X.azuredatabricks.net/ml/endpoints/ams-stt">
+  </div>
+  <div class="muted" id="urlFinal" style="margin-top:6px"></div>
+</header>
+
+<main>
+  <section>
+    <h2><span class="n">1</span>Áudio</h2>
+    <p class="muted">Grave pelo microfone (10 a 30 segundos bastam) ou escolha um arquivo de áudio (wav, mp3, m4a, ogg, webm). O áudio é convertido aqui mesmo, no seu navegador, para o formato que o endpoint espera (WAV 16 kHz mono). Nada é enviado a lugar nenhum nesta etapa.</p>
+    <div class="grade">
+      <button class="prim" id="btGravar">🎙️ Gravar</button>
+      <button id="btParar" disabled>⏹ Parar</button>
+      <span id="tempo" class="muted"></span>
+      <span class="muted">ou</span>
+      <input type="file" id="arquivo" accept="audio/*,.wav,.mp3,.m4a,.ogg,.webm">
+    </div>
+    <audio id="ouvir" controls hidden></audio>
+    <div id="infoAudio" class="muted" style="margin-top:6px"></div>
+    <div class="grade" style="margin-top:10px">
+      <label class="muted">Idioma <select id="idioma"><option value="pt">Português</option><option value="en">Inglês</option><option value="es">Espanhol</option></select></label>
+      <label class="muted" style="flex:1">Vocabulário (ajuda o Whisper com nomes) <input type="text" id="prompt" style="width:100%" value="Falo do Genie One, do Genie Pitch e do Databricks, da ArcelorMittal."></label>
+    </div>
+  </section>
+
+  <section>
+    <h2><span class="n">2</span>Enviar ao endpoint</h2>
+    <p class="muted">O navegador não pode chamar o endpoint direto (o Databricks bloqueia chamadas de páginas locais, por segurança). Baixe o pedido pronto e envie com um comando, com um token pessoal do Databricks (Settings → Developer → Access tokens). O token não fica nesta página.</p>
+    <div class="grade">
+      <button class="prim" id="btBaixar" disabled>⬇ Baixar pedido (pedido-transcricao.json)</button>
+      <span id="infoPedido" class="muted"></span>
+    </div>
+    <div class="abas" style="margin-top:12px">
+      <button class="ativa" data-aba="win">Windows (PowerShell)</button><button data-aba="mac">Mac ou Linux (Terminal)</button><button data-aba="nb">Notebook do Databricks</button>
+    </div>
+    <div id="aba-win">
+      <p class="muted">Abra o PowerShell na pasta onde o arquivo foi baixado (normalmente Downloads) e cole. Troque <b>SEU_TOKEN</b> pelo token.</p>
+      <pre id="cmdWin"></pre><button data-copiar="cmdWin">Copiar</button>
+    </div>
+    <div id="aba-mac" hidden>
+      <p class="muted">Abra o Terminal na pasta onde o arquivo foi baixado (normalmente <code>cd ~/Downloads</code>) e cole. Troque <b>SEU_TOKEN</b> pelo token.</p>
+      <pre id="cmdMac"></pre><button data-copiar="cmdMac">Copiar</button>
+    </div>
+    <div id="aba-nb" hidden>
+      <p class="muted">Sem token: suba o <code>pedido-transcricao.json</code> para a sua pasta no Workspace (Workspace → sua pasta → ⋮ → Import → arquivo) e rode num notebook do mesmo workspace.</p>
+      <pre id="cmdNb"></pre><button data-copiar="cmdNb">Copiar</button>
+    </div>
+    <p class="muted">Na primeira chamada depois de um tempo parado, o endpoint pode levar alguns minutos para ligar (escala a zero). Se o comando der timeout, espere e rode de novo.</p>
+  </section>
+
+  <section>
+    <h2><span class="n">3</span>Validar a resposta</h2>
+    <p class="muted">Cole aqui o que o comando devolveu (o texto que começa com <code>{"predictions"</code>).</p>
+    <textarea id="resposta" placeholder='{"predictions": [{"text": "...", "seconds": 12.3}]}'></textarea>
+    <div style="margin-top:8px"><button class="prim" id="btValidar">Validar</button></div>
+    <div id="saida" style="margin-top:12px"></div>
+  </section>
+</main>
+
+<script>
+const $ = (id) => document.getElementById(id);
+let wavB64 = '', segundos = 0;
+
+// ---- endpoint URL: page link, invocations URL or workspace + name ----
+function invocations() {
+  const v = $('url').value.trim();
+  if (!v) return '';
+  try {
+    const u = new URL(v.startsWith('http') ? v : 'https://' + v);
+    const p = u.pathname.replace(/\/+$/, '');
+    let nome = (p.match(/\/serving-endpoints\/([^/]+)/) || p.match(/\/ml\/endpoints\/([^/]+)/) || [])[1];
+    if (!nome) { const partes = p.split('/').filter(Boolean); nome = partes.length === 1 ? partes[0] : ''; }
+    return nome ? `${u.origin}/serving-endpoints/${nome}/invocations` : '';
+  } catch { return ''; }
+}
+function atualizarComandos() {
+  const url = invocations() || 'https://SEU-WORKSPACE/serving-endpoints/NOME-DO-ENDPOINT/invocations';
+  $('urlFinal').innerHTML = invocations() ? `Vai chamar: <b>${url}</b>` : ($('url').value.trim() ? '<span class="erro">Não reconheci o link. Cole a página do endpoint em Serving ou a URL que termina em /invocations.</span>' : '');
+  const nome = (url.match(/serving-endpoints\/([^/]+)/) || [])[1] || 'NOME-DO-ENDPOINT';
+  $('cmdWin').textContent = `Invoke-RestMethod -Method Post -Uri "${url}" -Headers @{Authorization="Bearer SEU_TOKEN"} -ContentType "application/json" -InFile ".\\pedido-transcricao.json" -TimeoutSec 900 | ConvertTo-Json -Depth 5`;
+  $('cmdMac').textContent = `curl -s -m 900 -X POST "${url}" -H "Authorization: Bearer SEU_TOKEN" -H "Content-Type: application/json" -d @pedido-transcricao.json`;
+  $('cmdNb').textContent = `import json, time\nfrom databricks.sdk import WorkspaceClient\nw = WorkspaceClient()\npedido = json.load(open("/Workspace/Users/" + w.current_user.me().user_name + "/pedido-transcricao.json"))\nini = time.time()\nr = w.api_client.do("POST", "/serving-endpoints/${nome}/invocations", body=pedido)\nprint(f"{time.time() - ini:.1f} s")\nprint(json.dumps(r, ensure_ascii=False))`;
+}
+$('url').addEventListener('input', atualizarComandos);
+atualizarComandos();
+
+// ---- tabs and copy ----
+document.querySelectorAll('.abas button').forEach((b) => b.onclick = () => {
+  document.querySelectorAll('.abas button').forEach((x) => x.classList.toggle('ativa', x === b));
+  ['win', 'mac', 'nb'].forEach((a) => $('aba-' + a).hidden = a !== b.dataset.aba);
+});
+document.querySelectorAll('[data-copiar]').forEach((b) => b.onclick = async () => {
+  await navigator.clipboard.writeText($(b.dataset.copiar).textContent); b.textContent = 'Copiado'; setTimeout(() => b.textContent = 'Copiar', 1500);
+});
+
+// ---- audio: decode anything the browser plays, resample to 16 kHz mono, encode WAV PCM16 ----
+async function paraWav16k(arrayBuffer) {
+  const ctx = new (window.AudioContext || window.webkitAudioContext)();
+  const buf = await ctx.decodeAudioData(arrayBuffer.slice(0));
+  ctx.close();
+  const alvo = 16000, n = Math.ceil(buf.duration * alvo);
+  const off = new OfflineAudioContext(1, n, alvo);
+  const src = off.createBufferSource(); src.buffer = buf; src.connect(off.destination); src.start();
+  const mono = (await off.startRendering()).getChannelData(0);
+  const dv = new DataView(new ArrayBuffer(44 + mono.length * 2));
+  const txt = (o, s) => [...s].forEach((c, i) => dv.setUint8(o + i, c.charCodeAt(0)));
+  txt(0, 'RIFF'); dv.setUint32(4, 36 + mono.length * 2, true); txt(8, 'WAVE'); txt(12, 'fmt ');
+  dv.setUint32(16, 16, true); dv.setUint16(20, 1, true); dv.setUint16(22, 1, true); dv.setUint32(24, alvo, true);
+  dv.setUint32(28, alvo * 2, true); dv.setUint16(32, 2, true); dv.setUint16(34, 16, true); txt(36, 'data'); dv.setUint32(40, mono.length * 2, true);
+  for (let i = 0; i < mono.length; i++) { const s = Math.max(-1, Math.min(1, mono[i])); dv.setInt16(44 + i * 2, s < 0 ? s * 0x8000 : s * 0x7fff, true); }
+  return { wav: new Uint8Array(dv.buffer), segundos: buf.duration };
+}
+function base64(bytes) { let s = ''; for (let i = 0; i < bytes.length; i += 0x8000) s += String.fromCharCode.apply(null, bytes.subarray(i, i + 0x8000)); return btoa(s); }
+async function usarAudio(arrayBuffer, origem) {
+  $('infoAudio').textContent = 'Convertendo…';
+  try {
+    const r = await paraWav16k(arrayBuffer);
+    wavB64 = base64(r.wav); segundos = r.segundos;
+    $('ouvir').src = URL.createObjectURL(new Blob([r.wav], { type: 'audio/wav' })); $('ouvir').hidden = false;
+    $('infoAudio').innerHTML = `<span class="ok">✓</span> ${origem}: ${segundos.toFixed(1)} s, WAV 16 kHz mono, ${(r.wav.length / 1024).toFixed(0)} KB.` +
+      (segundos > 300 ? ' <span class="erro">Mais de 5 minutos: o app manda o pitch em trechos; para o teste, use um áudio curto.</span>' : '');
+    $('btBaixar').disabled = false; $('infoPedido').textContent = '';
+  } catch (e) { $('infoAudio').innerHTML = `<span class="erro">Não consegui ler esse áudio (${e.message}). Tente outro formato, como wav ou mp3.</span>`; }
+}
+$('arquivo').onchange = async (e) => { const f = e.target.files[0]; if (f) usarAudio(await f.arrayBuffer(), f.name); };
+
+let gravador = null, partes = [], inicio = 0, relogio = null;
+$('btGravar').onclick = async () => {
+  try {
+    const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+    partes = []; gravador = new MediaRecorder(stream);
+    gravador.ondataavailable = (e) => partes.push(e.data);
+    gravador.onstop = async () => { stream.getTracks().forEach((t) => t.stop()); clearInterval(relogio); $('tempo').textContent = '';
+      usarAudio(await new Blob(partes, { type: gravador.mimeType }).arrayBuffer(), 'Gravação'); };
+    gravador.start(); inicio = Date.now();
+    relogio = setInterval(() => $('tempo').innerHTML = `<span class="rec"></span>gravando ${((Date.now() - inicio) / 1000).toFixed(0)} s`, 250);
+    $('btGravar').disabled = true; $('btParar').disabled = false;
+  } catch (e) { $('infoAudio').innerHTML = `<span class="erro">Sem acesso ao microfone (${e.message}). Use um arquivo de áudio.</span>`; }
+};
+$('btParar').onclick = () => { gravador?.stop(); $('btGravar').disabled = false; $('btParar').disabled = true; };
+
+// ---- request file: the same body the app sends ----
+$('btBaixar').onclick = () => {
+  const pedido = { dataframe_records: [{ audio: wavB64, language: $('idioma').value, prompt: $('prompt').value.trim() }] };
+  const blob = new Blob([JSON.stringify(pedido)], { type: 'application/json' });
+  const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = 'pedido-transcricao.json'; a.click();
+  $('infoPedido').innerHTML = `<span class="ok">✓</span> pedido-transcricao.json (${(blob.size / 1024).toFixed(0)} KB). Agora rode o comando abaixo.`;
+};
+
+// ---- validate the answer ----
+$('btValidar').onclick = () => {
+  const t = $('resposta').value.trim();
+  let j;
+  try { j = JSON.parse(t.slice(t.indexOf('{'), t.lastIndexOf('}') + 1)); } catch { $('saida').innerHTML = '<p class="erro">Não é um JSON válido. Cole a resposta inteira do comando.</p>'; return; }
+  const p = Array.isArray(j.predictions) ? j.predictions[0] : (j.predictions && j.predictions.text ? { text: [].concat(j.predictions.text)[0], seconds: [].concat(j.predictions.seconds)[0] } : (j.value && j.value[0]) || null);
+  if (j.error_code || j.message && !p) { $('saida').innerHTML = `<p class="erro">O endpoint respondeu com erro: ${j.error_code || ''} ${j.message || ''}</p><p class="muted">Confira em Serving se o endpoint está <b>Ready</b> e veja a aba Logs.</p>`; return; }
+  if (!p) { $('saida').innerHTML = '<p class="erro">A resposta não tem "predictions". Confira se chamou o endpoint de transcrição certo.</p>'; return; }
+  const texto = String(p.text || '').trim(), seg = Number(p.seconds || 0);
+  const okDur = !segundos || Math.abs(seg - segundos) < 1.5;
+  $('saida').innerHTML = texto
+    ? `<p class="ok">✓ Transcrição funcionando.</p><div class="resultado">${texto.replace(/</g, '&lt;')}</div>
+       <p class="muted">Duração lida pelo endpoint: ${seg.toFixed(1)} s${segundos ? ` (áudio enviado: ${segundos.toFixed(1)} s)${okDur ? ' ✓' : ' <span class="erro">diferente do áudio enviado</span>'}` : ''}. Confira se o texto bate com o que foi falado.</p>`
+    : `<p class="erro">O endpoint respondeu, mas sem texto.</p><p class="muted">Duração lida: ${seg.toFixed(1)} s. Se for 0, o áudio chegou vazio ou curto demais; se tiver duração e nenhum texto, o áudio pode estar sem fala (volume baixo, microfone errado). Grave de novo falando perto do microfone.</p>`;
+};
+</script>
+</body>
+</html>
