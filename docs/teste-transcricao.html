@@ -26,8 +26,6 @@
   .ok { color: var(--ok); font-weight: 600; }
   .erro { color: var(--erro); font-weight: 600; }
   pre { background: #11181c; color: #e6edf3; padding: 10px 12px; border-radius: 6px; overflow-x: auto; font-size: 12px; white-space: pre-wrap; word-break: break-all; }
-  .abas button { border-radius: 6px 6px 0 0; border-bottom: none; }
-  .abas button.ativa { background: var(--tinta); color: #fff; border-color: var(--tinta); }
   .resultado { font-size: 17px; padding: 12px 14px; border-left: 4px solid var(--ok); background: #effaf4; border-radius: 4px; white-space: pre-wrap; }
   .grade { display: flex; gap: 10px; flex-wrap: wrap; align-items: center; }
   .rec { display: inline-block; width: 10px; height: 10px; border-radius: 50%; background: var(--erro); margin-right: 6px; animation: pisca 1s infinite; }
@@ -66,32 +64,23 @@
 
   <section>
     <h2><span class="n">2</span>Enviar ao endpoint</h2>
-    <p class="muted">O navegador não pode chamar o endpoint direto (o Databricks bloqueia chamadas de páginas locais, por segurança). Baixe o pedido pronto e envie com um comando, com um token pessoal do Databricks (Settings → Developer → Access tokens). O token não fica nesta página.</p>
+    <p class="muted">O teste roda num notebook do Databricks, com o seu login (sem token).</p>
+    <ol class="muted" style="margin:0 0 10px 18px;padding:0">
+      <li>Clique em <b>Baixar pedido</b>: sai o arquivo <code>pedido-transcricao.json</code>, com o áudio no formato que o app manda.</li>
+      <li>No Databricks: <b>Workspace → sua pasta → ⋮ → Import</b> → o arquivo <code>pedido-transcricao.json</code>.</li>
+      <li>Crie um notebook (conectado em <b>Serverless</b>), cole o código abaixo numa célula e rode.</li>
+    </ol>
     <div class="grade">
       <button class="prim" id="btBaixar" disabled>⬇ Baixar pedido (pedido-transcricao.json)</button>
       <span id="infoPedido" class="muted"></span>
     </div>
-    <div class="abas" style="margin-top:12px">
-      <button class="ativa" data-aba="win">Windows (PowerShell)</button><button data-aba="mac">Mac ou Linux (Terminal)</button><button data-aba="nb">Notebook do Databricks</button>
-    </div>
-    <div id="aba-win">
-      <p class="muted">Abra o PowerShell na pasta onde o arquivo foi baixado (normalmente Downloads) e cole. Troque <b>SEU_TOKEN</b> pelo token.</p>
-      <pre id="cmdWin"></pre><button data-copiar="cmdWin">Copiar</button>
-    </div>
-    <div id="aba-mac" hidden>
-      <p class="muted">Abra o Terminal na pasta onde o arquivo foi baixado (normalmente <code>cd ~/Downloads</code>) e cole. Troque <b>SEU_TOKEN</b> pelo token.</p>
-      <pre id="cmdMac"></pre><button data-copiar="cmdMac">Copiar</button>
-    </div>
-    <div id="aba-nb" hidden>
-      <p class="muted">Sem token: suba o <code>pedido-transcricao.json</code> para a sua pasta no Workspace (Workspace → sua pasta → ⋮ → Import → arquivo) e rode num notebook do mesmo workspace.</p>
-      <pre id="cmdNb"></pre><button data-copiar="cmdNb">Copiar</button>
-    </div>
-    <p class="muted">Na primeira chamada depois de um tempo parado, o endpoint pode levar alguns minutos para ligar (escala a zero). Se o comando der timeout, espere e rode de novo.</p>
+    <pre id="cmdNb" style="margin-top:12px"></pre><button data-copiar="cmdNb">Copiar código</button>
+    <p class="muted">Na primeira chamada depois de um tempo parado, o endpoint pode levar alguns minutos para ligar (escala a zero). Se a célula der timeout, espere e rode de novo.</p>
   </section>
 
   <section>
     <h2><span class="n">3</span>Validar a resposta</h2>
-    <p class="muted">Cole aqui o que o comando devolveu (o texto que começa com <code>{"predictions"</code>).</p>
+    <p class="muted">Cole aqui o que o notebook imprimiu (o texto que começa com <code>{"predictions"</code>).</p>
     <textarea id="resposta" placeholder='{"predictions": [{"text": "...", "seconds": 12.3}]}'></textarea>
     <div style="margin-top:8px"><button class="prim" id="btValidar">Validar</button></div>
     <div id="saida" style="margin-top:12px"></div>
@@ -118,20 +107,14 @@ function atualizarComandos() {
   const url = invocations() || 'https://SEU-WORKSPACE/serving-endpoints/NOME-DO-ENDPOINT/invocations';
   $('urlFinal').innerHTML = invocations() ? `Vai chamar: <b>${url}</b>` : ($('url').value.trim() ? '<span class="erro">Não reconheci o link. Cole a página do endpoint em Serving ou a URL que termina em /invocations.</span>' : '');
   const nome = (url.match(/serving-endpoints\/([^/]+)/) || [])[1] || 'NOME-DO-ENDPOINT';
-  $('cmdWin').textContent = `Invoke-RestMethod -Method Post -Uri "${url}" -Headers @{Authorization="Bearer SEU_TOKEN"} -ContentType "application/json" -InFile ".\\pedido-transcricao.json" -TimeoutSec 900 | ConvertTo-Json -Depth 5`;
-  $('cmdMac').textContent = `curl -s -m 900 -X POST "${url}" -H "Authorization: Bearer SEU_TOKEN" -H "Content-Type: application/json" -d @pedido-transcricao.json`;
   $('cmdNb').textContent = `import json, time\nfrom databricks.sdk import WorkspaceClient\nw = WorkspaceClient()\npedido = json.load(open("/Workspace/Users/" + w.current_user.me().user_name + "/pedido-transcricao.json"))\nini = time.time()\nr = w.api_client.do("POST", "/serving-endpoints/${nome}/invocations", body=pedido)\nprint(f"{time.time() - ini:.1f} s")\nprint(json.dumps(r, ensure_ascii=False))`;
 }
 $('url').addEventListener('input', atualizarComandos);
 atualizarComandos();
 
-// ---- tabs and copy ----
-document.querySelectorAll('.abas button').forEach((b) => b.onclick = () => {
-  document.querySelectorAll('.abas button').forEach((x) => x.classList.toggle('ativa', x === b));
-  ['win', 'mac', 'nb'].forEach((a) => $('aba-' + a).hidden = a !== b.dataset.aba);
-});
+// ---- copy ----
 document.querySelectorAll('[data-copiar]').forEach((b) => b.onclick = async () => {
-  await navigator.clipboard.writeText($(b.dataset.copiar).textContent); b.textContent = 'Copiado'; setTimeout(() => b.textContent = 'Copiar', 1500);
+  await navigator.clipboard.writeText($(b.dataset.copiar).textContent); b.textContent = 'Copiado'; setTimeout(() => b.textContent = 'Copiar código', 1500);
 });
 
 // ---- audio: decode anything the browser plays, resample to 16 kHz mono, encode WAV PCM16 ----
@@ -185,7 +168,7 @@ $('btBaixar').onclick = () => {
   const pedido = { dataframe_records: [{ audio: wavB64, language: $('idioma').value, prompt: $('prompt').value.trim() }] };
   const blob = new Blob([JSON.stringify(pedido)], { type: 'application/json' });
   const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = 'pedido-transcricao.json'; a.click();
-  $('infoPedido').innerHTML = `<span class="ok">✓</span> pedido-transcricao.json (${(blob.size / 1024).toFixed(0)} KB). Agora rode o comando abaixo.`;
+  $('infoPedido').innerHTML = `<span class="ok">✓</span> pedido-transcricao.json (${(blob.size / 1024).toFixed(0)} KB). Agora importe no Workspace e rode o código abaixo.`;
 };
 
 // ---- validate the answer ----
